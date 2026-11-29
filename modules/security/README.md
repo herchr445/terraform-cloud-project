@@ -82,3 +82,24 @@ C'est un ecart assume au principe du moindre privilege, impose par l'environneme
 pedagogique : `LabRole` est large. En production, on creerait un role dedie, limite par
 exemple a `AmazonSSMManagedInstanceCore` et a la lecture du seul secret RDS, avec son
 propre profil d'instance.
+
+## Tests
+
+Les tests de [tests/security.tftest.hcl](tests/security.tftest.hcl) utilisent
+`mock_provider` : aucun appel AWS, aucun identifiant requis.
+
+```sh
+terraform -chdir=modules/security init -backend=false
+terraform -chdir=modules/security test
+```
+
+Ils verifient la cascade (source du SG app = SG alb, source du SG db = SG app), l'absence
+de toute source CIDR sur les SG app et db, les regles de l'ALB, le port DB, le profil
+`LabInstanceProfile` et les validations d'entree.
+
+Un test Terraform ne peut pas enumerer les ressources par type. L'absence de ressource IAM
+se verifie donc statiquement (la commande doit ne rien afficher) :
+
+```sh
+grep -rnE 'resource\s+"aws_iam_' modules/security --include=*.tf
+```
