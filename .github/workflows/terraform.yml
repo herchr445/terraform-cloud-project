@@ -1,0 +1,201 @@
+# Pipeline Terraform : verification, plan et deploiement des environnements dev, test, prod.
+#
+# AUTHENTIFICATION : l'identite federee OIDC (role IAM assume par GitHub Actions) n'est
+# pas disponible sur AWS Academy Learner Lab, car la creation de roles IAM y est interdite
+# par les Service Control Policies. Le pipeline utilise donc les identifiants temporaires
+# du lab, stockes dans les secrets du depot (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+# AWS_SESSION_TOKEN). Ils expirent a chaque fin de session : ils doivent etre rafraichis au
+# debut de chaque session de lab (procedure dans docs/ci-cd.md). Aucune cle en dur ici.
+#
+# VALIDATION MANUELLE : le job apply cible l'environment GitHub choisi au declenchement.
+# Les environments test et prod exigent l'approbation d'un reviewer (configuration cote
+# GitHub, voir docs/ci-cd.md). prod n'est jamais applique sur le Learner Lab.
+
+name: terraform
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environnement a deployer
+        type: choice
+        options: [dev, test, prod]
+        default: dev
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  TF_VERSION: 1.14.6
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  # -------------------------------------------------------------------------
+  # Tests unitaires des modules (mock_provider : aucun identifiant AWS requis)
+  # -------------------------------------------------------------------------
+  test-modules:
+    name: test (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [network, security, load-balancer, compute, database, storage]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform test
+        run: |
+          terraform -chdir=modules/${{ matrix.module }} init -backend=false -input=false
+          terraform -chdir=modules/${{ matrix.module }} test -no-color
+
+  # -------------------------------------------------------------------------
+  # Verification et plan, pour chaque environnement
+  # -------------------------------------------------------------------------
+  validate:
+    name: validate (${{ matrix.environment }})
+    needs: test-modules
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, test, prod]
+    defaults:
+      run:
+        working-directory: environments/${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          # Sans le wrapper, "terraform show > plan.txt" ecrit la sortie brute.
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        working-directory: .
+        run: terraform fmt -check -recursive
+
+      # Controles statiques, avant toute action sur AWS.
+      - name: Aucune ressource IAM (SCP du Learner Lab)
+        working-directory: .
+        run: bash scripts/check-no-iam.sh
+
+      - name: Parite des environnements
+        working-directory: .
+        run: bash scripts/check-env-parity.sh
+
+      - name: Identifiants AWS (secrets de session du lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: terraform init
+        run: terraform init -input=false
+
+      - name: terraform validate
+        run: terraform validate -no-color
+
+      # terraform.tfvars.example ne contient aucune valeur sensible : il sert de valeurs
+      # par defaut en CI (terraform.tfvars, ignore par git, n'existe qu'en local).
+      - name: terraform plan
+        run: terraform plan -input=false -no-color -var-file=terraform.tfvars.example -out=tfplan
+
+      - name: terraform show
+        run: terraform show -no-color tfplan > plan.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ matrix.environment }}
+          path: environments/${{ matrix.environment }}/plan.txt
+          retention-days: 7
+
+      - name: Commentaire du plan sur la pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          PLAN_ENV: ${{ matrix.environment }}
+          PLAN_FILE: environments/${{ matrix.environment }}/plan.txt
+        with:
+          script: |
+            const fs = require('fs');
+            const env = process.env.PLAN_ENV;
+            const max = 60000;
+            let plan = fs.readFileSync(process.env.PLAN_FILE, 'utf8');
+            const truncated = plan.length > max;
+            if (truncated) plan = plan.substring(0, max);
+
+            // Un commentaire par environnement, mis a jour a chaque push sur la PR.
+            const marker = `<!-- terraform-plan-${env} -->`;
+            const body = [
+              marker,
+              `### Terraform plan : \`${env}\``,
+              truncated ? `> Plan tronque a ${max} caracteres. Version complete : artefact \`plan-${env}\`.` : '',
+              '```',
+              plan,
+              '```',
+            ].join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const previous = comments.find(c => c.body && c.body.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+  # -------------------------------------------------------------------------
+  # Deploiement : uniquement sur declenchement manuel
+  # -------------------------------------------------------------------------
+  apply:
+    name: apply (${{ inputs.environment }})
+    if: github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    # L'environment GitHub declenche la validation manuelle obligatoire configuree pour
+    # test et prod (required reviewers) : le job attend l'approbation avant de demarrer.
+    environment: ${{ inputs.environment }}
+    # Jamais deux apply simultanes sur le meme environnement.
+    concurrency:
+      group: terraform-apply-${{ inputs.environment }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: environments/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Identifiants AWS (secrets de session du lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: terraform init
+        run: terraform init -input=false
+
+      # Meme fichier de valeurs que le plan du job validate (aucune valeur sensible).
+      - name: terraform apply
+        run: terraform apply -input=false -no-color -auto-approve -var-file=terraform.tfvars.example
