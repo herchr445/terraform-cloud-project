@@ -22,6 +22,10 @@ locals {
 # ---------------------------------------------------------------------------
 # Security Groups (sans regles inline)
 # ---------------------------------------------------------------------------
+# Les descriptions envoyees a AWS n'acceptent que a-zA-Z0-9. _-:/()#,@[]+=&;{}!$*
+# (pas d'apostrophe ni d'accent) : CreateSecurityGroup echoue sinon (InvalidParameterValue).
+# Le test "descriptions_charset" verrouille cette contrainte.
+#
 # A la creation, le resource aws_security_group supprime la regle sortante "tout
 # autoriser" qu'AWS ajoute par defaut : seules les regles declarees ci-dessous existent.
 
@@ -37,7 +41,7 @@ resource "aws_security_group" "alb" {
 
 resource "aws_security_group" "app" {
   name        = "${var.name_prefix}-sg-app"
-  description = "Instances applicatives : HTTP depuis l'ALB uniquement, pas de SSH"
+  description = "Instances applicatives : HTTP depuis le SG alb uniquement, pas de SSH"
   vpc_id      = var.vpc_id
 
   tags = {
@@ -96,7 +100,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_all" {
 
 resource "aws_vpc_security_group_ingress_rule" "app_http_from_alb" {
   security_group_id            = aws_security_group.app.id
-  description                  = "HTTP depuis l'ALB uniquement"
+  description                  = "HTTP depuis le SG alb uniquement"
   ip_protocol                  = "tcp"
   from_port                    = 80
   to_port                      = 80

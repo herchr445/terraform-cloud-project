@@ -148,3 +148,28 @@ run "db_port_invalide_rejete" {
 
   expect_failures = [var.db_port]
 }
+
+# Regression (apply dev de l'etape 11) : une apostrophe dans une description faisait
+# echouer CreateSecurityGroup (InvalidParameterValue). AWS n'accepte que ce jeu de
+# caracteres ; le mock ne le verifie pas, ce test le fait.
+run "descriptions_charset" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for d in concat(
+        [
+          aws_security_group.alb.description,
+          aws_security_group.app.description,
+          aws_security_group.db.description,
+          aws_vpc_security_group_egress_rule.alb_all.description,
+          aws_vpc_security_group_ingress_rule.app_http_from_alb.description,
+          aws_vpc_security_group_egress_rule.app_all.description,
+          aws_vpc_security_group_ingress_rule.db_from_app.description,
+        ],
+        [for r in aws_vpc_security_group_ingress_rule.alb : r.description],
+      ) : can(regex("^[][a-zA-Z0-9. _:/()#,@+=&;{}!$*-]{1,255}$", d))
+    ])
+    error_message = "Une description contient un caractere refuse par AWS (apostrophe, accent...)."
+  }
+}
