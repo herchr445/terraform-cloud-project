@@ -7,6 +7,8 @@ locals {
   # remplacement (AWS refuse deux target groups du meme nom). Le suffixe est un hash des
   # seuls attributs qui forcent un remplacement : il est stable tant qu'ils ne changent
   # pas et change exactement quand un remplacement a lieu.
+  # Ecart apparent a la convention <projet>-<env>-<ressource> : le tag Name reste
+  # "<prefix>-tg", strictement conforme. Justification : README, section "Ecart apparent".
   tg_suffix = substr(md5(join("-", [var.vpc_id, local.target_port, local.target_protocol, local.target_type])), 0, 4)
 }
 

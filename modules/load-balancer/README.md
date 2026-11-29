@@ -85,14 +85,32 @@ En production, avec des sessions applicatives, des telechargements ou des connex
 longues, on reviendrait a une valeur plus elevee (typiquement la duree maximale d'une
 requete), via la variable `deregistration_delay_seconds`.
 
-## Note : nom du target group et create_before_destroy
+## Ecart apparent a la convention de nommage : suffixe du target group
 
-Le target group est en `create_before_destroy` : en cas de remplacement, le nouveau est
-cree et le listener bascule dessus avant la suppression de l'ancien, sans coupure. AWS
-refusant deux target groups du meme nom, son nom porte un suffixe de 4 caracteres
-(`<prefix>-tg-xxxx`), hash des seuls attributs qui forcent un remplacement (VPC, port,
-protocole, type de cible). Il reste stable d'un `apply` a l'autre et ne change que lors
-d'un remplacement. Le tag `Name` reste `<prefix>-tg`.
+La convention imposee est `<projet>-<environnement>-<ressource>`. Le target group est la
+**seule** ressource dont le nom AWS s'en ecarte en apparence :
+
+| Element               | Valeur                  | Conforme a la convention |
+|-----------------------|-------------------------|--------------------------|
+| Tag `Name`            | `cloud5-dev-tg`         | oui                      |
+| Nom AWS (`name`)      | `cloud5-dev-tg-xxxx`    | prefixe conforme, suivi d'un suffixe technique de 4 caracteres hexadecimaux |
+
+**Pourquoi ce suffixe.** Le target group est en `create_before_destroy` : en cas de
+remplacement, le nouveau est cree et le listener bascule dessus *avant* la suppression de
+l'ancien, sans coupure de service. Or AWS impose des noms de target group uniques par
+region et par compte : avec un nom fixe, la creation du nouveau echouerait tant que
+l'ancien existe. Le suffixe est la solution a ce conflit.
+
+**Pourquoi il est stable.** Le suffixe est un hash des seuls attributs qui forcent un
+remplacement (VPC, port, protocole, type de cible). Il ne change pas d'un `apply` a
+l'autre et ne change que lors d'un remplacement, exactement quand un nouveau nom est
+necessaire.
+
+**Pourquoi pas l'argument `name_prefix` d'AWS.** Il genere un suffixe aleatoire mais limite
+le prefixe a 6 caracteres, ce qui casserait la convention (`cloud5-dev-tg` en fait 13).
+
+Le nom reste lisible et identifiable (`cloud5-dev-tg-…`), et le tag `Name`, utilise pour
+l'affichage dans la console et les filtres par tags, est strictement conforme.
 
 ## Tests
 
