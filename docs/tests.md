@@ -178,3 +178,31 @@ L'ASG peut terminer l'instance arretee avant que le target group ne l'affiche en
 `Unhealthy` : c'est le controle EC2 qui detecte un arret (voir le test 6). Il faut donc
 rafraichir des l'arret. Si la cible passe directement en `Draining` ou disparait de la
 liste, capturer cet etat et l'historique d'activite de l'ASG avec son horodatage.
+
+### Acces administratif par SSM Session Manager (capture C31)
+
+Ce test prouve l'exigence « l'acces administratif doit etre limite et justifie » : une
+session d'administration ouverte sur une instance, **sans aucune regle SSH entrante**. Il
+n'a pas ete execute pendant la demonstration du 2026-11-29.
+
+1. Console EC2 > *Instances* > selectionner une instance `cloud5-dev-app` > **Connect** >
+   onglet **Session Manager** > **Connect**.
+2. Dans le terminal du navigateur, executer `hostname` (et eventuellement `whoami`,
+   `systemctl is-active nginx`).
+3. Ouvrir a cote la vue du SG `cloud5-dev-sg-app`, onglet *Inbound rules* : une seule
+   regle (HTTP 80 depuis le SG alb), **aucune regle sur le port 22**.
+4. **Capturer les deux vues ensemble** : C31.
+5. Fermer la session (*Terminate*).
+
+**Si la session echoue, ne pas forcer** : ne pas ouvrir le port 22, ne pas modifier le SG
+ni le profil d'instance. Relever le message d'erreur, puis identifier la cause :
+
+| Symptome | Cause probable |
+|----------|----------------|
+| onglet Session Manager grise, instance absente de *Fleet Manager* | agent SSM non enregistre : pas de sortie Internet (NAT) ou permissions manquantes |
+| `TargetNotConnected` | agent injoignable (NAT, table de routage app) |
+| `AccessDenied` sur `ssm:StartSession` | permission refusee au compte de lab ou au `LabRole` |
+
+Puis documenter l'echec et sa cause dans [docs/securite.md](securite.md) (section 5) a la
+place de l'affirmation actuelle. Une limite constatee vaut mieux qu'une affirmation non
+verifiee.
