@@ -74,6 +74,11 @@ fichier `.tfvars`, ni dans l'etat Terraform. C'est la reponse a l'exigence « au
 passe ne doit apparaitre dans Git ». Le module n'expose que l'ARN du secret, qui n'est pas
 lui-meme sensible : lire son contenu exige une autorisation IAM explicite.
 
+*Plan de repli* (non implemente, Secrets Manager etant accessible dans le Learner Lab) : si
+RDS ne pouvait pas creer son secret, on genererait le mot de passe avec `random_password`
+et on le stockerait dans un `aws_secretsmanager_secret` ; il resterait hors de Git mais
+figurerait dans l'etat Terraform (chiffre dans S3), solution conforme mais moins propre.
+
 ## Choix d'exploitation
 
 - **`skip_final_snapshot = true`** par defaut : le `terraform destroy` exige par les tests
