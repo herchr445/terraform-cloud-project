@@ -1,0 +1,9 @@
+# Exemple de valeurs pour l'environnement prod.
+# Copier en terraform.tfvars (ignore par git). Ne jamais y mettre de secret :
+# le mot de passe RDS est gere par AWS Secrets Manager.
+
+environment   = "prod"
+owner         = "Rami Herch"
+instance_type = "t3.small"
+min_size      = 2
+max_size      = 4
