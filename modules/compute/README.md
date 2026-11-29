@@ -104,3 +104,13 @@ Ce choix est limite et compense :
   ce qui laisserait sinon la politique de scaling et Terraform se contredire.
 - **Grace period de 180 s** : laisse au user_data le temps de mettre a jour le systeme et
   d'installer nginx avant que les health checks de l'ALB ne comptent.
+
+## Tests
+
+Les tests de [tests/compute.tftest.hcl](tests/compute.tftest.hcl) utilisent
+`mock_provider` : aucun appel AWS, aucun identifiant requis.
+
+```sh
+terraform -chdir=modules/compute init -backend=false
+terraform -chdir=modules/compute test
+```
