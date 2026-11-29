@@ -1,4 +1,6 @@
-# Environnement dev : assemblage des six modules.
+# Assemblage des six modules. Ce fichier est STRICTEMENT IDENTIQUE dans
+# environments/dev, environments/test et environments/prod : seuls backend.tf (cle d'etat)
+# et les valeurs de variables (terraform.tfvars) different d'un environnement a l'autre.
 # L'ordre de creation est deduit des references entre modules (aucun depends_on).
 
 provider "aws" {
@@ -52,10 +54,11 @@ module "security" {
 module "load_balancer" {
   source = "../../modules/load-balancer"
 
-  name_prefix       = local.name_prefix
-  vpc_id            = module.network.vpc_id
-  public_subnet_ids = module.network.public_subnet_ids
-  security_group_id = module.security.alb_security_group_id
+  name_prefix         = local.name_prefix
+  vpc_id              = module.network.vpc_id
+  public_subnet_ids   = module.network.public_subnet_ids
+  security_group_id   = module.security.alb_security_group_id
+  deletion_protection = var.alb_deletion_protection
 }
 
 module "compute" {
@@ -75,16 +78,19 @@ module "compute" {
 module "database" {
   source = "../../modules/database"
 
-  name_prefix       = local.name_prefix
-  db_subnet_ids     = module.network.db_subnet_ids
-  security_group_id = module.security.db_security_group_id
-  db_instance_class = var.db_instance_class
-  db_username       = var.db_username
+  name_prefix         = local.name_prefix
+  db_subnet_ids       = module.network.db_subnet_ids
+  security_group_id   = module.security.db_security_group_id
+  db_instance_class   = var.db_instance_class
+  db_username         = var.db_username
+  multi_az            = var.db_multi_az
+  skip_final_snapshot = var.db_skip_final_snapshot
 }
 
 module "storage" {
   source = "../../modules/storage"
 
-  name_prefix = local.name_prefix
-  environment = var.environment
+  name_prefix   = local.name_prefix
+  environment   = var.environment
+  force_destroy = var.assets_force_destroy
 }

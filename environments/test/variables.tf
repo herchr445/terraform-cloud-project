@@ -111,3 +111,32 @@ variable "enable_nat_gateway" {
   type        = bool
   default     = true
 }
+
+# ---------------------------------------------------------------------------
+# Dimensionnement par environnement. Les defauts conviennent a dev et test (destruction
+# rapide, cout minimal) ; prod les surcharge dans son terraform.tfvars.example.
+# ---------------------------------------------------------------------------
+
+variable "alb_deletion_protection" {
+  description = "Protege l'ALB contre la suppression (true en prod ; bloque terraform destroy)."
+  type        = bool
+  default     = false
+}
+
+variable "db_multi_az" {
+  description = "Deploie la base RDS en Multi-AZ (instance de secours synchrone, cout de la base double)."
+  type        = bool
+  default     = false
+}
+
+variable "db_skip_final_snapshot" {
+  description = "Supprime la base sans snapshot final (true en dev/test pour le destroy des tests, false en prod)."
+  type        = bool
+  default     = true
+}
+
+variable "assets_force_destroy" {
+  description = "Autorise terraform destroy a vider et supprimer le bucket applicatif (false en prod pour proteger les donnees)."
+  type        = bool
+  default     = true
+}
