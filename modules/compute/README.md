@@ -105,8 +105,10 @@ Ce choix est limite et compense :
 - **Grace period de 180 s** : laisse au user_data le temps de mettre a jour le systeme et
   d'installer nginx avant que les health checks de l'ALB ne comptent. C'est un plafond, pas
   une attente : une instance saine plus tot est mise en service des que l'ALB la declare
-  saine. Valeur a confirmer par les tests reels (premier `apply`) : elle ne serait reduite
-  que si des instances etaient declarees non saines alors que nginx repond.
+  saine. Confirmee au premier `apply` de dev (2026-11-29) : les deux instances t3.micro sont
+  passees healthy dans le target group environ 80 s apres leur lancement, sans
+  remplacement. La marge de 180 s absorbe un `dnf update` plus long ; aucune raison de la
+  reduire.
 
 ## AMI toujours a jour : instance refresh voulu
 
