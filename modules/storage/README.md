@@ -7,6 +7,8 @@ l'application, aux journaux et aux sauvegardes.
 - versioning active ;
 - chiffrement cote serveur par defaut (SSE-S3, `AES256`) ;
 - blocage de l'acces public, les quatre options actives ;
+- bucket policy refusant toute requete hors TLS (chiffrement en transit) ;
+- ACL desactivees (`BucketOwnerEnforced`) ;
 - cycle de vie optionnel : expiration des versions non courantes et abandon des uploads
   multipart incomplets apres 7 jours.
 
@@ -64,6 +66,19 @@ module "storage" {
 - **Acces public bloque** : le cahier des charges impose de bloquer l'acces public sauf
   exigence documentee ; ce bucket n'en a aucune. L'application y accede de facon
   authentifiee.
+- **Chiffrement au repos et en transit** : le chiffrement SSE-S3 (`AES256`) protege les
+  objets stockes ; la bucket policy `DenyInsecureTransport` refuse (`Deny`, tout principal,
+  toute action) les requetes ou `aws:SecureTransport` vaut `false`, c'est-a-dire sans TLS.
+  Ensemble, ils couvrent l'exigence de chiffrement des donnees sensibles du cahier des
+  charges. Ce Deny ne rend pas le bucket public et reste compatible avec
+  `block_public_policy`.
+- **ACL desactivees** (`BucketOwnerEnforced`) : le proprietaire du bucket possede tous les
+  objets, seules les policies controlent l'acces. C'est deja le defaut des buckets recents
+  (constate sur le bucket d'etat) ; l'ecrire rend ce reglage visible dans le code et
+  verifiable par les tests.
+- **Policy en `jsonencode`** plutot que `data "aws_iam_policy_document"` : le document est
+  lisible dans le code et verifiable par les tests mock, un data source simule renvoyant un
+  JSON aleatoire.
 - **Versioning et cycle de vie** : le versioning protege contre l'ecrasement et la
   suppression accidentels ; l'expiration des versions non courantes apres 30 jours en
   borne le cout. L'abandon des uploads multipart incomplets apres 7 jours supprime des

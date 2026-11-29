@@ -56,6 +56,41 @@ run "protections" {
   }
 }
 
+run "chiffrement_en_transit" {
+  command = apply
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_s3_bucket_policy.tls_only.policy).Statement :
+      s.Effect == "Deny" && s.Principal == "*" && s.Action == "s3:*" &&
+      try(s.Condition.Bool["aws:SecureTransport"], "") == "false"
+    ])
+    error_message = "La bucket policy doit refuser (Deny) toute requete avec aws:SecureTransport = false."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_s3_bucket_policy.tls_only.policy).Statement :
+      contains(s.Resource, aws_s3_bucket.this.arn) && contains(s.Resource, "${aws_s3_bucket.this.arn}/*")
+    ])
+    error_message = "Le Deny doit couvrir le bucket et tous ses objets."
+  }
+
+  assert {
+    condition     = aws_s3_bucket_policy.tls_only.bucket == aws_s3_bucket.this.id
+    error_message = "La policy doit etre attachee au bucket applicatif."
+  }
+}
+
+run "acl_desactivees" {
+  command = apply
+
+  assert {
+    condition     = one(aws_s3_bucket_ownership_controls.this.rule).object_ownership == "BucketOwnerEnforced"
+    error_message = "Les ACL doivent etre desactivees (BucketOwnerEnforced)."
+  }
+}
+
 run "cycle_de_vie" {
   command = apply
 

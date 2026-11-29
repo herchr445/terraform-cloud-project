@@ -49,6 +49,48 @@ resource "aws_s3_bucket_public_access_block" "this" {
   restrict_public_buckets = true
 }
 
+# ACL desactivees : le proprietaire du bucket possede tous les objets et seules les
+# policies controlent l'acces. C'est deja le defaut des buckets crees depuis avril 2023 ;
+# l'ecrire rend la desactivation des ACL visible dans le code et verifiable par les tests.
+resource "aws_s3_bucket_ownership_controls" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+# Chiffrement en transit : toute requete sans TLS (aws:SecureTransport = false) est
+# refusee, quel que soit le demandeur. Complement du chiffrement au repos (AES256).
+# Ce Deny ne rend pas le bucket public : il est compatible avec block_public_policy.
+# jsonencode plutot que data "aws_iam_policy_document" : document lisible ici et
+# verifiable par les tests mock (un data source simule renverrait un JSON aleatoire).
+resource "aws_s3_bucket_policy" "tls_only" {
+  bucket = aws_s3_bucket.this.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "DenyInsecureTransport"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource = [
+        aws_s3_bucket.this.arn,
+        "${aws_s3_bucket.this.arn}/*",
+      ]
+      Condition = {
+        Bool = {
+          "aws:SecureTransport" = "false"
+        }
+      }
+    }]
+  })
+
+  # Evite une course entre l'application du blocage d'acces public et celle de la policy.
+  depends_on = [aws_s3_bucket_public_access_block.this]
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "this" {
   count = var.enable_lifecycle ? 1 : 0
 
