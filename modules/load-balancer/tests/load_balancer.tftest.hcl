@@ -90,6 +90,26 @@ run "target_group_et_health_check" {
   }
 }
 
+run "drainage_court_par_defaut" {
+  command = plan
+
+  assert {
+    # L'attribut est de type string dans le provider : comparaison sur la valeur convertie.
+    condition     = tonumber(aws_lb_target_group.this.deregistration_delay) == 30
+    error_message = "Le delai de drainage doit valoir 30 s par defaut."
+  }
+}
+
+run "drainage_hors_bornes_rejete" {
+  command = plan
+
+  variables {
+    deregistration_delay_seconds = 3601
+  }
+
+  expect_failures = [var.deregistration_delay_seconds]
+}
+
 run "listener_http_vers_target_group" {
   command = apply
 
