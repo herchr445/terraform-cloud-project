@@ -103,7 +103,24 @@ Ce choix est limite et compense :
 - **`desired_capacity = null`** : Terraform ne reimpose pas la capacite a chaque `apply`,
   ce qui laisserait sinon la politique de scaling et Terraform se contredire.
 - **Grace period de 180 s** : laisse au user_data le temps de mettre a jour le systeme et
-  d'installer nginx avant que les health checks de l'ALB ne comptent.
+  d'installer nginx avant que les health checks de l'ALB ne comptent. C'est un plafond, pas
+  une attente : une instance saine plus tot est mise en service des que l'ALB la declare
+  saine. Valeur a confirmer par les tests reels (premier `apply`) : elle ne serait reduite
+  que si des instances etaient declarees non saines alors que nginx repond.
+
+## AMI toujours a jour : instance refresh voulu
+
+Le data source `aws_ami` retient la derniere Amazon Linux 2023 publiee (`most_recent`), et
+l'ASG reference le numero de version du launch template. Si Amazon publie une nouvelle AMI
+entre deux `apply`, le second cree une nouvelle version du launch template et declenche un
+instance refresh `Rolling` : les instances sont remplacees progressivement, 50 % au moins
+restant saines, **sans coupure de service**. C'est voulu :
+
+- les instances embarquent toujours les derniers correctifs de securite de l'AMI ;
+- figer l'AMI (`ignore_changes = [image_id]`) la laisserait vieillir indefiniment, ce qui
+  serait le vrai risque en production ;
+- dans ce projet, l'infrastructure est creee puis detruite a chaque session de lab : un
+  `apply` espace de plusieurs semaines aboutit de toute facon a une creation complete.
 
 ## Tests
 
