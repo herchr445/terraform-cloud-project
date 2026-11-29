@@ -42,6 +42,9 @@ resource "aws_lb_target_group" "this" {
   target_type = local.target_type
   vpc_id      = var.vpc_id
 
+  # 30 s par defaut au lieu de 300 s : rien a drainer sur une page statique (voir README).
+  deregistration_delay = var.deregistration_delay_seconds
+
   # Seuils courts (voir README) : instance declaree en panne en ~30 s, retablie en ~30 s.
   health_check {
     enabled             = true

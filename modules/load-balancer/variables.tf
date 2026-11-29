@@ -50,6 +50,17 @@ variable "health_check_path" {
   }
 }
 
+variable "deregistration_delay_seconds" {
+  description = "Delai de drainage (secondes) avant de detacher une cible retiree du target group. 30 s suffisent pour une page nginx statique sans session ; le defaut AWS est 300 s."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.deregistration_delay_seconds >= 0 && var.deregistration_delay_seconds <= 3600 && floor(var.deregistration_delay_seconds) == var.deregistration_delay_seconds
+    error_message = "deregistration_delay_seconds doit etre un entier entre 0 et 3600."
+  }
+}
+
 variable "deletion_protection" {
   description = "Active la protection contre la suppression de l'ALB."
   type        = bool

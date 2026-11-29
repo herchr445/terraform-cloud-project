@@ -21,6 +21,7 @@ section « Port 443 »).
 | `public_subnet_ids`   | `list(string)` | aucun (requis) | Sous-reseaux publics, **au moins 2** (deux AZ exigees). |
 | `security_group_id`   | `string`       | aucun (requis) | SG de l'ALB (sortie `alb_security_group_id` du module security). |
 | `health_check_path`   | `string`       | `"/"`          | Chemin du health check, doit commencer par `/`. |
+| `deregistration_delay_seconds` | `number` | `30`         | Delai de drainage d'une cible retiree, entier de 0 a 3600 (defaut AWS : 300). |
 | `deletion_protection` | `bool`         | `false`        | Protection contre la suppression. Laisser `false` pour permettre le `terraform destroy` exige par les tests. |
 
 ## Sorties
@@ -67,6 +68,22 @@ Le resultat du test est donc visible en moins d'une minute pendant la demonstrat
 contrepartie est un health check deux fois plus frequent, negligeable pour une page nginx
 statique. `matcher = "200"` exige une reponse exacte : une redirection ou une erreur rend
 la cible non saine.
+
+## Note : delai de drainage (deregistration_delay) a 30 s
+
+Quand une cible quitte le target group (instance en panne remplacee, scale-in de l'ASG,
+`terraform destroy`), l'ALB cesse de lui envoyer de nouvelles requetes puis attend
+`deregistration_delay` secondes avant de la detacher, pour laisser finir les requetes en
+cours. Le module fixe ce delai a **30 s** au lieu des 300 s par defaut :
+
+- l'application est une page nginx statique, sans session persistante ni requete longue :
+  il n'y a rien a drainer, une requete se termine en quelques millisecondes ;
+- les 300 s par defaut ralentiraient de cinq minutes par cible le test de panne et le
+  `terraform destroy` exiges par le cahier des charges, sans aucun benefice.
+
+En production, avec des sessions applicatives, des telechargements ou des connexions
+longues, on reviendrait a une valeur plus elevee (typiquement la duree maximale d'une
+requete), via la variable `deregistration_delay_seconds`.
 
 ## Note : nom du target group et create_before_destroy
 
