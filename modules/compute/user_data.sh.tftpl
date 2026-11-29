@@ -1,0 +1,49 @@
+#!/bin/bash
+# User data des instances applicatives (Amazon Linux 2023 : dnf, pas yum).
+# Gabarit Terraform : seul $${environment} est interpole par Terraform ; les variables
+# shell sont ecrites sans accolades ($TOKEN) pour ne pas etre interpretees.
+set -euxo pipefail
+
+dnf update -y
+dnf install -y nginx
+systemctl enable --now nginx
+
+# IMDSv2 obligatoire (http_tokens = required) : jeton de session obtenu par PUT,
+# puis presente a chaque lecture de metadonnees.
+IMDS="http://169.254.169.254/latest"
+TOKEN=$(curl -sS --retry 5 -X PUT "$IMDS/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -sS --retry 5 -H "X-aws-ec2-metadata-token: $TOKEN" "$IMDS/meta-data/instance-id")
+AZ=$(curl -sS --retry 5 -H "X-aws-ec2-metadata-token: $TOKEN" "$IMDS/meta-data/placement/availability-zone")
+HOST=$(hostname -f 2>/dev/null || uname -n)
+
+# Couleur derivee de l'instance-id : chaque instance a sa teinte, la repartition des
+# requetes par l'ALB se voit d'un coup d'oeil en rafraichissant la page.
+COLOR=$(printf '%s' "$INSTANCE_ID" | md5sum | cut -c1-6)
+
+cat > /usr/share/nginx/html/index.html <<EOF
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>Terraform Cloud Project</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 3rem; background: #$COLOR; }
+    main { background: #fff; max-width: 40rem; margin: auto; padding: 2rem; border-radius: 8px; }
+    td { padding: .4rem 1rem; } td:first-child { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Terraform Cloud Project</h1>
+    <table>
+      <tr><td>Environnement</td><td>${environment}</td></tr>
+      <tr><td>Hostname</td><td>$HOST</td></tr>
+      <tr><td>Instance ID</td><td>$INSTANCE_ID</td></tr>
+      <tr><td>Zone</td><td>$AZ</td></tr>
+    </table>
+    <p>Rafraichir la page : l'instance qui repond change selon la repartition de l'ALB.</p>
+  </main>
+</body>
+</html>
+EOF
