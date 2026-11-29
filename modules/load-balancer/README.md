@@ -76,3 +76,13 @@ refusant deux target groups du meme nom, son nom porte un suffixe de 4 caractere
 (`<prefix>-tg-xxxx`), hash des seuls attributs qui forcent un remplacement (VPC, port,
 protocole, type de cible). Il reste stable d'un `apply` a l'autre et ne change que lors
 d'un remplacement. Le tag `Name` reste `<prefix>-tg`.
+
+## Tests
+
+Les tests de [tests/load_balancer.tftest.hcl](tests/load_balancer.tftest.hcl) utilisent
+`mock_provider` : aucun appel AWS, aucun identifiant requis.
+
+```sh
+terraform -chdir=modules/load-balancer init -backend=false
+terraform -chdir=modules/load-balancer test
+```
