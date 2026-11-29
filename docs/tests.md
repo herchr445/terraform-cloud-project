@@ -150,3 +150,31 @@ precise plus bas : il ne valide pas le declenchement automatique du scaling par 
     (`terraform state rm`) et securise par
     [scripts/bootstrap-assets-bucket.ps1](../scripts/bootstrap-assets-bucket.ps1).
   Leurs couts sont negligeables ([docs/couts.md](couts.md)).
+
+## A refaire en repetition
+
+Les captures C23 et C24 sont conservees telles quelles : la chaine de preuve du test 6
+reste complete. C23 montre qu'une cible etait saine pendant l'incident, C25 la terminaison
+et le relancement par l'ASG, C24 le service disponible. Le test n'a pas ete rejoue
+aussitot : il aurait fallu redeployer les 37 ressources (environ 8 minutes d'apply) et
+payer une nouvelle facturation.
+
+Elles seront refaites lors du deploiement de repetition avant la soutenance, pour montrer
+l'instance arretee elle-meme en `Unhealthy` et le service servi par une seule instance :
+
+1. Ouvrir deux onglets : le target group (onglet *Targets*) et la page web de l'ALB.
+2. Ouvrir la vue du target group **avant** d'arreter l'instance, et noter l'id de
+   l'instance a arreter.
+3. Arreter l'instance depuis la console EC2 (*Instance state > Stop instance*).
+4. Rafraichir la vue du target group toutes les 15 s, jusqu'a voir **l'instance arretee
+   elle-meme** en `Unhealthy`. **Capturer** : nouvelle C23.
+5. Dans l'autre onglet, rafraichir la page web plusieurs fois **pendant qu'une seule
+   instance repond** : le meme hostname, celui de l'autre AZ, revient a chaque fois.
+   **Capturer** : nouvelle C24.
+6. Laisser l'ASG remplacer l'instance, puis capturer l'historique d'activite (C25) et le
+   retour a deux cibles `Healthy`.
+
+L'ASG peut terminer l'instance arretee avant que le target group ne l'affiche en
+`Unhealthy` : c'est le controle EC2 qui detecte un arret (voir le test 6). Il faut donc
+rafraichir des l'arret. Si la cible passe directement en `Draining` ou disparait de la
+liste, capturer cet etat et l'historique d'activite de l'ASG avec son horodatage.
