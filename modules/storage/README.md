@@ -75,3 +75,13 @@ module "storage" {
 - **`force_destroy = true`** par defaut : sans lui, `terraform destroy` echoue sur un
   bucket non vide (et un bucket versionne l'est des qu'il a contenu un objet). A passer a
   `false` en production.
+
+## Tests
+
+Les tests de [tests/storage.tftest.hcl](tests/storage.tftest.hcl) utilisent
+`mock_provider` : aucun appel AWS, aucun identifiant requis.
+
+```sh
+terraform -chdir=modules/storage init -backend=false
+terraform -chdir=modules/storage test
+```
