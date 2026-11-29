@@ -87,3 +87,13 @@ lui-meme sensible : lire son contenu exige une autorisation IAM explicite.
   pendant la session de lab.
 - **`deletion_protection = false`** : explicite, pour la meme raison que
   `skip_final_snapshot`.
+
+## Tests
+
+Les tests de [tests/database.tftest.hcl](tests/database.tftest.hcl) utilisent
+`mock_provider` : aucun appel AWS, aucun identifiant requis.
+
+```sh
+terraform -chdir=modules/database init -backend=false
+terraform -chdir=modules/database test
+```
