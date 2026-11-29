@@ -28,6 +28,17 @@ l'etat de tous les environnements. Il est donc cree une fois pour toutes par le 
 bootstrap, avec les memes protections (versioning, chiffrement AES256, blocage de l'acces
 public). Ce module ne le reference ni ne le modifie.
 
+## Non instancie sur le Learner Lab
+
+Une SCP du Learner Lab interdit `s3:GetBucketObjectLockConfiguration`, que le provider AWS
+appelle a chaque lecture d'un `aws_s3_bucket`. Des que le bucket existe, tout `plan`
+echoue. Les environnements appellent donc ce module sous `count`, avec
+`enable_assets_bucket = false` dans dev et test, et `true` dans prod pour documenter
+l'intention. Le module reste livre et teste (`terraform test`, `mock_provider`). Sur ce
+compte, le bucket applicatif recoit les memes protections hors Terraform, par
+[scripts/bootstrap-assets-bucket.ps1](../../scripts/bootstrap-assets-bucket.ps1). Detail :
+[docs/securite.md](../../docs/securite.md#bucket-applicatif--contrainte-s3-du-learner-lab).
+
 ## Entrees
 
 | Nom                                  | Type     | Defaut         | Description |
