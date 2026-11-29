@@ -199,3 +199,5 @@ aucune ressource n'a ete creee sur `test`.
   change entre les deux jobs.
 - **Le plan de prod est calcule a chaque run** : `validate` lit l'etat de prod (vide) et
   calcule son plan, sans rien creer. Cela verifie que prod reste deployable.
+
+<!-- Premiere execution du pipeline sur Pull Request -->
