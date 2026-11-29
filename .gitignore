@@ -1,0 +1,26 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+.terraformrc
+terraform.rc
+
+# Plans
+tfplan
+*.tfplan
+plan.txt
+
+# Secrets et variables locales
+*.tfvars
+!*.tfvars.example
+.aws/
+*.pem
+
+# OS / IDE
+.DS_Store
+Thumbs.db
