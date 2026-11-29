@@ -123,6 +123,15 @@ resource "aws_nat_gateway" "this" {
 # Tables de routage
 # ---------------------------------------------------------------------------
 
+# Pourquoi les tables public et app sont traitees differemment :
+# l'argument "route" de aws_route_table est en mode "attributes as blocks". Quand aucun
+# bloc route n'est ecrit, Terraform conserve les routes existantes au lieu de les
+# supprimer. Une route conditionnelle ne peut donc pas etre un bloc inline (dynamic) :
+# la desactiver laisserait une route blackhole vers une NAT detruite.
+# - public : route inconditionnelle, jamais supprimee -> bloc inline.
+# - app    : route conditionnelle (enable_nat_gateway) -> ressource aws_route separee.
+# Une meme table ne melange jamais routes inline et ressources aws_route (conflit).
+
 # Public : sortie Internet directe via l'IGW.
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.this.id
@@ -144,22 +153,22 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# App : sortie Internet via la NAT uniquement si elle existe.
+# App : aucune route inline ; la sortie Internet via la NAT est une ressource aws_route
+# creee et supprimee proprement selon enable_nat_gateway.
 resource "aws_route_table" "app" {
   vpc_id = aws_vpc.this.id
-
-  dynamic "route" {
-    for_each = var.enable_nat_gateway ? [1] : []
-
-    content {
-      cidr_block     = "0.0.0.0/0"
-      nat_gateway_id = aws_nat_gateway.this[0].id
-    }
-  }
 
   tags = {
     Name = "${var.name_prefix}-rt-app"
   }
+}
+
+resource "aws_route" "app_nat" {
+  count = var.enable_nat_gateway ? 1 : 0
+
+  route_table_id         = aws_route_table.app.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.this[0].id
 }
 
 resource "aws_route_table_association" "app" {
