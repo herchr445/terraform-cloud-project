@@ -29,3 +29,8 @@ db_skip_final_snapshot = false
 
 # Le bucket applicatif ne peut pas etre vide par un terraform destroy.
 assets_force_destroy = false
+
+# Bucket applicatif active : prod n'est pas deployable sur le Learner Lab (credit, et SCP
+# qui bloque s3:GetBucketObjectLockConfiguration, voir dev et test ou il vaut false).
+# La valeur true documente l'intention reelle de l'architecture.
+enable_assets_bucket = true

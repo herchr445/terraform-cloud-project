@@ -87,8 +87,13 @@ module "database" {
   skip_final_snapshot = var.db_skip_final_snapshot
 }
 
+# Bucket applicatif. Non instancie sur le Learner Lab (enable_assets_bucket = false) :
+# une SCP du lab interdit s3:GetBucketObjectLockConfiguration, que le provider appelle a
+# chaque lecture d'un aws_s3_bucket ; tout plan echouerait des que le bucket existe. Le
+# module reste livre et teste ; prod (true) documente l'intention reelle de l'architecture.
 module "storage" {
   source = "../../modules/storage"
+  count  = var.enable_assets_bucket ? 1 : 0
 
   name_prefix   = local.name_prefix
   environment   = var.environment

@@ -135,6 +135,11 @@ variable "db_skip_final_snapshot" {
   default     = true
 }
 
+variable "enable_assets_bucket" {
+  description = "Instancie le module storage (bucket applicatif). Sans valeur par defaut : chaque environnement fait un choix explicite. false sur le Learner Lab, dont une SCP bloque la lecture du bucket par le provider (s3:GetBucketObjectLockConfiguration)."
+  type        = bool
+}
+
 variable "assets_force_destroy" {
   description = "Autorise terraform destroy a vider et supprimer le bucket applicatif (false en prod pour proteger les donnees)."
   type        = bool

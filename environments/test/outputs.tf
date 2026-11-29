@@ -20,6 +20,6 @@ output "db_endpoint" {
 }
 
 output "assets_bucket" {
-  description = "Nom du bucket S3 applicatif (distinct du bucket d'etat Terraform)."
-  value       = module.storage.bucket_id
+  description = "Nom du bucket S3 applicatif (distinct du bucket d'etat Terraform), null si enable_assets_bucket = false."
+  value       = var.enable_assets_bucket ? module.storage[0].bucket_id : null
 }

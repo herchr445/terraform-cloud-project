@@ -16,3 +16,8 @@ alb_deletion_protection = false
 db_multi_az             = false
 db_skip_final_snapshot  = true
 assets_force_destroy    = true
+
+# Bucket applicatif desactive : une SCP du Learner Lab interdit
+# s3:GetBucketObjectLockConfiguration, que le provider AWS appelle a chaque lecture d'un
+# aws_s3_bucket (tout plan echouerait). Le module storage reste livre et teste.
+enable_assets_bucket = false
