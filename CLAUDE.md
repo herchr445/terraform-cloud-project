@@ -30,7 +30,7 @@ intervention sur ce depot.
 - Utiliser for_each ou count quand cela ameliore la maintenabilite.
 - Aucun secret en clair, nulle part. Aucun .tfvars reel commite.
 - Un commit = une modification coherente, message en francais sans accents,
-  prefixe conventionnel (feat, fix, docs, chore).
+  prefixe conventionnel (feat, fix, docs, chore, test).
 
 ## Regles de travail
 
