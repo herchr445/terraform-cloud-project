@@ -387,21 +387,21 @@ le AWS Pricing Calculator.
 ## Proprete du depot
 
 Le depot ne contient ni etat, ni repertoire `.terraform`, ni fichier de valeurs reel, ni
-plan, ni cle. A verifier avant chaque livraison :
-
-```powershell
-git ls-files | Select-String -Pattern "tfstate|\.terraform|\.tfvars$"
-```
-
-Resultat attendu : **uniquement les trois `environments/*/.terraform.lock.hcl`**. Le motif
-`\.terraform` les attrape parce que leur nom commence par `.terraform`. Ils sont
-**versionnes volontairement**, comme le recommande HashiCorp : ils figent la version et les
-empreintes du provider AWS. Ainsi, le poste local et le pipeline installent exactement le
-meme binaire. Ils ne contiennent aucun secret. Variante stricte, qui ne doit rien renvoyer :
+plan, ni cle. A verifier avant chaque livraison. La commande suivante **ne doit rien
+renvoyer** :
 
 ```powershell
 git ls-files | Select-String -Pattern "tfstate|\.terraform/|\.tfvars$|tfplan"
 ```
+
+Elle vise ce que le cahier des charges interdit : le repertoire `.terraform/`, les fichiers
+d'etat, les fichiers de valeurs reels et les plans.
+
+La variante large `"tfstate|\.terraform|\.tfvars$"`, sans la barre oblique, remonte en
+plus les trois `environments/*/.terraform.lock.hcl`, dont le nom commence par
+`.terraform`. Ces fichiers sont **versionnes a dessein**, comme le recommande HashiCorp :
+ils figent la version et les empreintes du provider AWS. Ainsi, le pipeline et le poste
+local installent exactement le meme provider. Ils ne contiennent aucun secret.
 
 Controle des cles, qui ne doit rien renvoyer non plus :
 
