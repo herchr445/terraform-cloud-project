@@ -5,8 +5,12 @@ puis cout reel de la demonstration et rapport au credit du Learner Lab.
 
 Hypotheses :
 
-- region `us-east-1`, tarifs publics a la demande (USD, hors taxes), releves le
-  2026-11-29 ;
+- region `us-east-1`, tarifs a la demande (USD, hors taxes), releves le 2026-11-29 ;
+- **fiabilite des tarifs** : aucun tarif n'a ete releve directement dans la liste de prix
+  officielle d'AWS (Price List API ou page de tarification pour us-east-1). La colonne
+  « Verification » du tableau indique l'origine de chacun. Tous les montants de ce document
+  sont donc des **estimations**, a confirmer avec le
+  [AWS Pricing Calculator](https://calculator.aws/) avant toute decision ;
 - mois = 730 heures ;
 - trafic de demonstration negligeable : les couts a l'usage (Go traites par la NAT, LCU de
   l'ALB, transfert sortant) sont mentionnes mais comptes a zero ;
@@ -16,18 +20,32 @@ Hypotheses :
 
 ## Cout de dev, par ressource
 
-| Ressource | Qte | Tarif unitaire | USD / heure | USD / jour | USD / mois |
-|-----------|:---:|----------------|------------:|-----------:|-----------:|
-| NAT Gateway | 1 | 0,045 /h (+ 0,045 /Go traite) | 0,0450 | 1,08 | 32,85 |
-| IPv4 publique de la NAT (Elastic IP) | 1 | 0,005 /h | 0,0050 | 0,12 | 3,65 |
-| Application Load Balancer | 1 | 0,0225 /h (+ 0,008 /LCU-h) | 0,0225 | 0,54 | 16,43 |
-| IPv4 publiques de l'ALB (une par AZ) | 2 | 0,005 /h | 0,0100 | 0,24 | 7,30 |
-| EC2 t3.micro (ASG, 2 instances) | 2 | 0,0104 /h | 0,0208 | 0,50 | 15,18 |
-| EBS gp3 8 Go (volume racine) | 2 | 0,08 /Go-mois | 0,0018 | 0,04 | 1,28 |
-| RDS MySQL db.t3.micro, mono-AZ | 1 | 0,017 /h | 0,0170 | 0,41 | 12,41 |
-| Stockage RDS gp3 20 Go | 1 | 0,115 /Go-mois | 0,0032 | 0,08 | 2,30 |
-| Secret Secrets Manager (mot de passe RDS) | 1 | 0,40 /mois | 0,0005 | 0,01 | 0,40 |
-| **Total dev** | | | **0,1258** | **3,02** | **91,80** |
+| Ressource | Qte | Tarif unitaire | Verification | USD / heure | USD / jour | USD / mois |
+|-----------|:---:|----------------|--------------|------------:|-----------:|-----------:|
+| NAT Gateway | 1 | 0,045 /h (+ 0,045 /Go traite) | S, O* | 0,0450 | 1,08 | 32,85 |
+| IPv4 publique de la NAT (Elastic IP) | 1 | 0,005 /h | S | 0,0050 | 0,12 | 3,65 |
+| Application Load Balancer | 1 | 0,0225 /h (+ 0,008 /LCU-h) | S (LCU : N) | 0,0225 | 0,54 | 16,43 |
+| IPv4 publiques de l'ALB (une par AZ) | 2 | 0,005 /h | S | 0,0100 | 0,24 | 7,30 |
+| EC2 t3.micro (ASG, 2 instances) | 2 | 0,0104 /h | S | 0,0208 | 0,50 | 15,18 |
+| EBS gp3 8 Go (volume racine) | 2 | 0,08 /Go-mois | N | 0,0018 | 0,04 | 1,28 |
+| RDS MySQL db.t3.micro, mono-AZ | 1 | 0,017 /h | S, divergent | 0,0170 | 0,41 | 12,41 |
+| Stockage RDS gp3 20 Go | 1 | 0,115 /Go-mois | N | 0,0032 | 0,08 | 2,30 |
+| Secret Secrets Manager (mot de passe RDS) | 1 | 0,40 /mois | N | 0,0005 | 0,01 | 0,40 |
+| **Total dev (estimation)** | | | | **0,1258** | **3,02** | **91,80** |
+
+Colonne « Verification » :
+
+- **S** : tarif donne par au moins une source secondaire (calculateur, article), concordant
+  avec les autres sources consultees ;
+- **O\*** : le meme tarif figure sur la page officielle Amazon VPC pricing, mais dans un
+  exemple libelle US East (Ohio), us-east-2, et non us-east-1 ;
+- **divergent** : les sources secondaires varient (environ 0,0164 a 0,018 USD/h) ; la
+  valeur retenue est une valeur mediane ;
+- **N** : non verifie lors de la redaction (valeur usuelle connue, aucune source consultee
+  ne la confirme).
+
+Les postes N pesent ensemble moins de 5 % du total : une erreur sur ces tarifs ne change
+pas les ordres de grandeur ni les conclusions.
 
 **La NAT Gateway et son adresse IPv4 pesent 40 %** du total (36,50 USD/mois). L'ALB et ses
 adresses IPv4 en pesent 26 % (23,73 USD/mois). Le calcul (deux instances t3.micro) ne
@@ -100,9 +118,9 @@ et l'agent SSM joint ses points de terminaison. Les alternatives :
 |--------|-----------:|--------------|
 | NAT Gateway actuelle (1 seule, AZ a) | 36,50 | point unique de defaillance pour la sortie Internet de l'AZ b |
 | Une NAT Gateway par AZ (haute disponibilite) | 73,00 | double le poste, non retenu pour un environnement de demonstration |
-| Instance NAT (t3.micro + IPv4) | environ 11 | a administrer soi-meme (correctifs, disponibilite, debit limite) |
+| Instance NAT (t3.micro + IPv4) | environ 11 (estimation) | a administrer soi-meme (correctifs, disponibilite, debit limite) |
 | `enable_nat_gateway = false` | 0 | les instances n'ont plus d'acces sortant : le `user_data` ne peut plus installer nginx, SSM ne repond plus |
-| AMI preconstruite (nginx inclus) + VPC endpoints | 0 a environ 44 | endpoint S3 Gateway gratuit ; les 3 endpoints interface de SSM (ssm, ssmmessages, ec2messages) a environ 0,01 /h par AZ coutent environ 44 USD/mois sur 2 AZ, plus que la NAT |
+| AMI preconstruite (nginx inclus) + VPC endpoints | 0 a environ 44 | endpoint S3 Gateway gratuit ; les 3 endpoints interface de SSM (ssm, ssmmessages, ec2messages), a environ 0,01 /h par AZ (tarif N), coutent environ 44 USD/mois sur 2 AZ, plus que la NAT |
 
 La variable `enable_nat_gateway` existe deja : l'option zero NAT ne demande qu'une AMI
 contenant nginx, si l'on renonce a SSM. Avec SSM, les endpoints interface coutent plus cher
@@ -117,20 +135,29 @@ que la NAT : c'est pourquoi une NAT unique a ete retenue.
 - **Ne pas laisser test allume en meme temps que dev** : test sert a valider le pipeline,
   il n'a pas vocation a tourner en continu.
 - **Instances reservees ou Savings Plans** : sans objet sur un compte de lab temporaire,
-  mais ce serait le premier levier en production (environ -30 a -40 % sur EC2 et RDS
-  pour un engagement d'un an).
+  mais ce serait le premier levier en production (remise de l'ordre de 30 a 40 % sur EC2
+  et RDS pour un engagement d'un an, ordre de grandeur non verifie).
 - **Instances Graviton (t4g)**, moins cheres a performance egale : exclues ici, le Learner
   Lab n'autorise que t2.micro, t3.micro et t3.small.
 
 ## Sources
 
-Tarifs publics AWS, region us-east-1, consultes le 2026-11-29 :
+Consultees le 2026-11-29. Les pages officielles AWS sont citees comme references, mais les
+tarifs us-east-1 du tableau n'y ont pas ete releves directement (voir la colonne
+« Verification »).
 
-- [Amazon VPC pricing](https://aws.amazon.com/vpc/pricing/) (NAT Gateway, adresses IPv4)
+Pages de tarification officielles AWS :
+
+- [Amazon VPC pricing](https://aws.amazon.com/vpc/pricing/) : NAT Gateway, adresses IPv4
 - [Elastic Load Balancing pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)
 - [Amazon RDS for MySQL pricing](https://aws.amazon.com/rds/mysql/pricing/)
-- [t3.micro, us-east-1](https://calculator.holori.com/aws/ec2/t3.micro)
-- [db.t3.micro, us-east-1](https://www.bytebase.com/dbcost/rds/instance/db.t3.micro/)
 
-Pour un chiffrage engageant, verifier avec le
-[AWS Pricing Calculator](https://calculator.aws/).
+Sources secondaires :
+
+- [Holori, t3.micro us-east-1](https://calculator.holori.com/aws/ec2/t3.micro)
+- [Bytebase, db.t3.micro](https://www.bytebase.com/dbcost/rds/instance/db.t3.micro/)
+- [computingforgeeks, couts AWS](https://computingforgeeks.com/aws-costs-explained-real-numbers/)
+- [encore.dev, cout de la NAT Gateway](https://encore.dev/articles/aws-nat-gateway-cost)
+
+**Pour un chiffrage engageant, verifier chaque poste avec le
+[AWS Pricing Calculator](https://calculator.aws/).**
