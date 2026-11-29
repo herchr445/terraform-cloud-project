@@ -60,6 +60,20 @@ module "network" {
 }
 ```
 
+## Tests
+
+Les tests de [tests/network.tftest.hcl](tests/network.tftest.hcl) utilisent
+`mock_provider` : aucun appel AWS, aucun identifiant requis (executables en CI).
+
+```sh
+terraform -chdir=modules/network init -backend=false
+terraform -chdir=modules/network test
+```
+
+Ils couvrent les cles, noms, tags et CIDR des sous-reseaux, la NAT et sa route, l'absence
+de route sur la table db, les validations d'entree, et la regression du passage de
+`enable_nat_gateway` de `true` a `false` (la route app doit etre supprimee).
+
 ## Note : isolation de la table de routage db
 
 La table de routage `<name_prefix>-rt-db` ne contient **aucune route** en dehors de la
