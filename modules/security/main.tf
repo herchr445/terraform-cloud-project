@@ -58,6 +58,9 @@ resource "aws_security_group" "db" {
 # ---------------------------------------------------------------------------
 # SG alb : entrant 80/443 depuis allowed_http_cidrs, sortant tout
 # ---------------------------------------------------------------------------
+# Le port 443 est ouvert conformement au cahier des charges (HTTP et HTTPS depuis
+# Internet), mais aucun listener HTTPS n'est deploye : un certificat ACM exige un nom
+# de domaine, indisponible sur le Learner Lab. Voir README, section "Port 443".
 
 resource "aws_vpc_security_group_ingress_rule" "alb" {
   for_each = local.alb_ingress

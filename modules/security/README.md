@@ -41,6 +41,21 @@ l'identite IAM des instances (profil existant `LabInstanceProfile`).
   `aws_vpc_security_group_egress_rule` separees, et non des blocs inline : les groupes se
   referencent sans dependance circulaire et chaque regle porte sa propre description.
 
+## Port 443 ouvert sans listener HTTPS : choix assume
+
+Le SG alb autorise TCP 443 depuis `allowed_http_cidrs`, mais **aucun listener HTTPS n'est
+deploye** sur l'ALB. Ce n'est pas un oubli :
+
+- le cahier des charges exige que le Load Balancer accepte HTTP **et** HTTPS depuis
+  Internet ; la regle 443 est conservee pour rester conforme a l'architecture demandee ;
+- un listener HTTPS exige un certificat ACM, dont l'emission suppose un nom de domaine
+  valide (validation DNS ou e-mail). Le Learner Lab ne fournit aucun domaine, le certificat
+  ne peut donc pas etre emis.
+
+Consequence : le port 443 est autorise par le SG mais rien n'y ecoute ; une connexion y est
+refusee par l'ALB. Le jour ou un domaine est disponible, il suffit d'ajouter le certificat
+ACM et le listener HTTPS dans le module load-balancer, sans toucher a ce SG.
+
 ## Entrees
 
 | Nom                  | Type           | Defaut          | Description |
@@ -98,8 +113,10 @@ de toute source CIDR sur les SG app et db, les regles de l'ALB, le port DB, le p
 `LabInstanceProfile` et les validations d'entree.
 
 Un test Terraform ne peut pas enumerer les ressources par type. L'absence de ressource IAM
-se verifie donc statiquement (la commande doit ne rien afficher) :
+dans tous les modules se verifie donc statiquement par
+[scripts/check-no-iam.sh](../../scripts/check-no-iam.sh) (code 0 si aucune ressource
+`aws_iam_*`, code 1 sinon) :
 
 ```sh
-grep -rnE 'resource\s+"aws_iam_' modules/security --include=*.tf
+bash scripts/check-no-iam.sh
 ```
