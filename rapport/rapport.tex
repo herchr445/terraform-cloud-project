@@ -32,7 +32,7 @@
 \pdfpxdimen=0.6bp
 \newcommand{\dpiQuatreVingtSeize}{\pdfpxdimen=0.75bp\relax}
 \setlist{nosep,leftmargin=*}
-\captionsetup{font=small,labelfont=bf}
+\captionsetup{font=small,labelfont=bf,justification=raggedright,singlelinecheck=true}
 \renewcommand{\arraystretch}{1.15}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
@@ -787,7 +787,212 @@ pipeline.}
 \label{fig:c02}
 \end{figure}
 
-\label{sec:securite}\label{sec:cicd}\label{sec:tests}\label{sec:couts}\label{sec:problemes}
+% ---------------------------------------------------------------------------
+\section{Sécurité}
+\label{sec:securite}
+% ---------------------------------------------------------------------------
+
+Chaque exigence de sécurité du cahier des charges est traitée par une ou plusieurs mesures,
+définies dans le code et prouvées par une capture, un test \code{terraform test} ou un
+contrôle statique (tableau~\ref{tab:secu}). Les écarts imposés par le Learner Lab sont
+signalés comme tels : ce sont des contraintes d'environnement documentées, pas des oublis.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}c>{\raggedright\arraybackslash}p{3.6cm}Y>{\raggedright\arraybackslash}p{2.6cm}@{}}
+  \toprule
+  \textbf{\#} & \textbf{Exigence} & \textbf{Mesures principales} & \textbf{Preuves} \\
+  \midrule
+  1 & Exposition HTTP/HTTPS limitée à l'ALB & seul l'ALB est public ; instances et base en sous-réseaux privés & fig.~\ref{fig:archi}, \ref{fig:c20} \\
+  2 & Cascade de Security Groups & alb $\to$ app $\to$ db, sources désignées par SG & fig.~\ref{fig:c20} ; 9 tests \\
+  3 & Isolation de la base & sous-réseaux db sans route sortante, base non publique, SG db sans sortie & fig.~\ref{fig:c12}, \ref{fig:isolation} \\
+  4 & Absence de secret dans Git & Secrets Manager, secrets GitHub, \code{.gitignore}, aucun \code{.tfvars} réel & fig.~\ref{fig:c17a}, section~\ref{sec:cicd} \\
+  5 & Accès administratif & ni SSH ni paire de clés ; SSM Session Manager \textbf{non vérifié} & fig.~\ref{fig:c20} \\
+  6 & Blocage de l'accès public S3 & 4 protections, ACL désactivées, sur les deux buckets & fig.~\ref{fig:c21}, \ref{fig:c01a} \\
+  7 & Chiffrement & au repos (RDS, S3, état) et en transit (S3) ; \textbf{exception : volume EBS racine} & fig.~\ref{fig:isolation}, \ref{fig:c01b03} \\
+  8 & Moindre privilège IAM & aucune ressource IAM créée ; \textbf{contrainte LabRole} & script \code{check-no-}\allowbreak\code{iam.sh} \\
+  \bottomrule
+\end{tabularx}
+\caption{Exigences de sécurité, mesures et preuves.}
+\label{tab:secu}
+\end{table}
+
+\subsection*{1 et 2. Exposition limitée à l'ALB et cascade de Security Groups}
+
+Seul l'ALB est exposé à Internet. Son SG accepte TCP~80 et~443 depuis
+\code{allowed\_http\_cidrs}, qui vaut \code{0.0.0.0/0} par défaut. Les instances n'ont pas
+d'adresse publique, et le SG app n'accepte qu'une source : le SG de l'ALB. Le SG db
+n'accepte que le SG app, sur le port~3306, et n'a aucune règle sortante. La figure~\ref{fig:c20}
+montre cette chaîne telle qu'elle a été déployée. La source de la règle du SG app,
+\code{sg-0c4f84d2ec144dc16}, est l'identifiant du SG de l'ALB, celui qu'affiche la console
+des load balancers (figure~\ref{fig:c14}). Une instance compromise ou une adresse IP connue
+ne suffit donc pas à atteindre la base : il faut appartenir au SG app.
+
+\textbf{Port 443 sans listener (écart assumé).} Le cahier des charges demande HTTP et HTTPS
+depuis Internet. Un listener HTTPS exige un certificat ACM, donc un nom de domaine, dont le
+Learner Lab ne dispose pas. Le port~443 est ouvert, mais aucun listener n'y écoute : aucune
+connexion HTTPS ne peut aboutir. En production, on ajouterait le certificat, le listener~443
+et une redirection de 80 vers 443, sans toucher au SG.
+
+L'ALB rejette en outre les requêtes aux en-têtes HTTP mal formés
+(\code{drop\_invalid\_header\_fields = true}) au lieu de les transmettre aux instances.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{\linewidth}
+  \centering
+  \includegraphics[width=0.9\linewidth,trim=265px 60px 0px 90px,clip]{C20a_sg_app.png}
+  \caption{SG app : une seule règle entrante, HTTP~80, dont la source est le SG de l'ALB
+  (\code{sg-0c4f84d2ec144dc16}). Aucune règle sur le port~22.}
+  \label{fig:c20a}
+\end{subfigure}
+
+\medskip
+\begin{subfigure}{\linewidth}
+  \centering
+  \includegraphics[width=0.9\linewidth,trim=265px 225px 0px 80px,clip]{C20b_sg_db.png}
+  \caption{SG db : une seule règle entrante, MySQL~3306, dont la source est le SG app
+  (\code{sg-0ecff11101871565f}) ; aucune règle sortante (\emph{0 Permission entries}).}
+  \label{fig:c20b}
+\end{subfigure}
+\caption{La cascade repose sur des Security Groups et non sur des plages d'adresses :
+l'ALB seul peut joindre les instances, et les instances seules peuvent joindre la base.}
+\label{fig:c20}
+\end{figure}
+
+\subsection*{3. Isolation de la base}
+
+Trois barrières indépendantes protègent la base. D'abord le routage : la table des
+sous-réseaux db n'a aucune route sortante (figure~\ref{fig:c12}). Ensuite l'absence
+d'adresse publique : \code{publicly\_accessible = false}. Enfin le SG db décrit ci-dessus.
+Le subnet group ne contient que les deux sous-réseaux db (figure~\ref{fig:c18} en annexe).
+Le test depuis Internet confirme le résultat : l'endpoint se résout en adresse privée, et la
+connexion TCP~3306 échoue (figure~\ref{fig:isolation}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=0px 230px 330px 0px,clip]{C17b_rds_prive.png}
+  \caption{\code{PubliclyAccessible: false}, \code{StorageEncrypted: true}, subnet group
+  limité aux deux sous-réseaux db.}
+  \label{fig:c17b}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{C27_db_inaccessible.png}
+  \caption{Depuis Internet, l'endpoint se résout en 10.20.22.19 (privée) et
+  \code{TcpTestSucceeded : False}.}
+  \label{fig:c27}
+\end{subfigure}
+\caption{La base n'est pas accessible depuis Internet, et son stockage est chiffré.}
+\label{fig:isolation}
+\end{figure}
+
+\subsection*{4. Absence de secret dans Git}
+
+Le mot de passe maître de RDS est généré par AWS et stocké dans Secrets Manager
+(\code{manage\_master\_user\_password = true}). Il n'existe ni dans le code, ni dans une
+variable, ni dans l'état Terraform, et aucune variable de mot de passe n'existe
+(figure~\ref{fig:c17a} en annexe). Les identifiants AWS du pipeline sont des secrets
+GitHub, masqués dans les journaux (section~\ref{sec:cicd}). Les fichiers \code{*.tfvars},
+l'état et le répertoire \code{.terraform/} sont ignorés par git. Seul
+\code{terraform.tfvars.example}, sans valeur sensible, est versionné. L'output
+\code{db\_endpoint} est marqué \code{sensitive}. Le contrôle de propreté du dépôt
+(\code{git ls-files} filtré sur \code{tfstate}, \code{.terraform/}, \code{.tfvars} et
+\code{tfplan}, puis recherche de clés AWS et de clés privées) ne renvoie rien. Les fichiers
+\code{.terraform.lock.hcl} sont versionnés à dessein : ils figent le provider et ne
+contiennent aucun secret.
+
+\subsection*{5. Accès administratif}
+
+Aucun accès SSH n'existe : le launch template ne déclare aucune paire de clés, et aucun SG
+n'ouvre le port~22 (figure~\ref{fig:c20a}). Cette absence est prouvée. L'accès prévu passe
+par AWS Systems Manager Session Manager : l'agent SSM, préinstallé sur Amazon Linux~2023,
+ouvre une connexion \emph{sortante} par la NAT, sans aucun port entrant, avec les droits du
+profil \code{LabInstanceProfile}. \textbf{Cette session n'a pas été vérifiée} : aucune n'a
+été ouverte pendant la démonstration. La disponibilité de l'accès administratif reste donc
+une affirmation de conception, non une mesure constatée. Sans NAT, l'alternative serait trois
+VPC endpoints interface (\code{ssm}, \code{ssmmessages}, \code{ec2messages}). Ils ont été
+écartés pour leur coût, environ 44~USD par mois sur deux zones contre 36,50~USD pour la NAT
+(section~\ref{sec:couts}).
+
+Le service de métadonnées exige IMDSv2 (\code{http\_tokens = "required"}, limite de 1~saut) :
+une faille SSRF de l'application ne permet plus de lire les identifiants temporaires du
+rôle de l'instance. L'AMI est toujours la dernière Amazon Linux~2023 publiée, et une
+nouvelle AMI déclenche un remplacement progressif des instances : les correctifs de sécurité
+arrivent sans coupure.
+
+\subsection*{6. Blocage de l'accès public S3}
+
+Les deux buckets ont leurs quatre protections de blocage de l'accès public actives. Le
+bucket applicatif les avait déjà lors de la capture C21, prise pendant le déploiement de dev
+(figure~\ref{fig:c21}). Le script \code{bootstrap-assets-bucket.ps1} les a ensuite
+appliquées et vérifiées. Le bucket d'état les tient de \code{bootstrap-backend.ps1}. Les ACL du bucket applicatif sont désactivées
+(\code{BucketOwnerEnforced}) : seules les policies contrôlent l'accès.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth,trim=300px 30px 0px 350px,clip]{C21_s3_public_access.png}
+\caption{Sur le bucket applicatif \code{cloud5-dev-assets-958052550307}, \emph{Block all
+public access} est actif, avec ses quatre réglages individuels.}
+\label{fig:c21}
+\end{figure}
+
+\subsection*{7. Chiffrement}
+
+\textbf{Au repos} : la base RDS est chiffrée (\code{StorageEncrypted: true},
+figure~\ref{fig:c17b}), ainsi que ses sauvegardes, et le mot de passe est dans Secrets
+Manager. Le bucket applicatif est en SSE-S3 (AES256). L'état Terraform est chiffré par le
+bucket et par \code{encrypt = true} (figure~\ref{fig:c01b03}). \textbf{En transit} : la
+policy \code{DenyInsecureTransport} refuse toute requête sans TLS sur le bucket applicatif.
+Le 2026-11-29, une requête HTTPS a été acceptée, et la même requête en HTTP clair refusée
+(\code{AccessDenied}, \emph{explicit deny in a resource-based policy}). Le trafic entre le
+navigateur et l'ALB reste en HTTP, faute de certificat (point~1).
+
+\textbf{Exception : le volume EBS racine n'est pas chiffré.} Dans le Learner Lab, une
+instance dont le volume racine est chiffré est terminée aussitôt avec
+\code{Client.InternalError}, et l'ASG relancerait indéfiniment des instances vouées à
+l'échec. \code{encrypt\_root\_volume} vaut donc \code{false} par défaut. L'écart est
+acceptable ici, pour deux raisons. Ce volume ne contient que le système et nginx, recréés à
+l'identique à chaque lancement, et aucune donnée applicative n'y est écrite. Les données
+sensibles, elles, sont chiffrées ailleurs. Sur un compte standard, passer la variable à
+\code{true} suffit, sans autre modification du code.
+
+\subsection*{8. Moindre privilège IAM}
+
+Le projet ne crée aucune ressource IAM : ni rôle, ni policy, ni profil d'instance. Le module
+security \emph{lit} le profil existant \code{LabInstanceProfile}. Le script
+\code{scripts/check-no-iam.sh} fait échouer le pipeline si un module déclare une ressource
+\code{aws\_iam\_*}, avant toute action sur AWS. \textbf{Contrainte LabRole} : les SCP du lab
+interdisent de créer des rôles. Les instances utilisent donc le rôle imposé \code{LabRole},
+plus large que nécessaire. C'est un écart au moindre privilège imposé, non choisi. En
+production, on créerait un rôle dédié, limité à \code{AmazonSSMManagedInstanceCore} et à
+la lecture du seul secret RDS. Il suffirait alors de changer le profil lu par le module
+security.
+
+\subsection*{Contrainte S3 du Learner Lab : le bucket applicatif hors de l'état}
+
+Une SCP du Learner Lab interdit l'action \code{s3:GetBucketObjectLockConfiguration}. Or le
+provider AWS appelle cette API \emph{à chaque lecture} d'une ressource \code{aws\_s3\_bucket}.
+Dès que le bucket existe, tout \code{plan} de l'environnement échoue. C'est la seule lecture
+refusée : les quatorze autres lectures S3 du provider ont été testées et passent. Le
+traitement suit le même modèle que pour le bucket d'état :
+
+\begin{itemize}
+  \item le module storage est livré, testé (8~tests) et documenté, mais \textbf{non
+        instancié sur ce compte} : \code{enable\_assets\_bucket = false} dans dev et test,
+        \code{true} dans prod pour documenter l'intention ;
+  \item le bucket déjà créé a été retiré de l'état (\code{terraform state rm}) sans être
+        supprimé. Il est protégé hors Terraform par \code{bootstrap-assets-bucket.ps1}, qui
+        applique les cinq mesures du module puis les relit. Exécuté le 2026-11-29, ce
+        script a vu les cinq mesures acceptées et vérifiées.
+\end{itemize}
+
+Sur un compte AWS sans cette SCP, \code{enable\_assets\_bucket = true} suffit pour que
+Terraform gère le bucket et ses protections.
+
+\label{sec:cicd}\label{sec:tests}\label{sec:couts}\label{sec:problemes}
 
 % ---------------------------------------------------------------------------
 \appendix
@@ -813,6 +1018,24 @@ l'état Available (valeurs reprises dans le tableau~\ref{tab:subnets} ; les sous
 10.20.21 sont dans us-east-1a ; 10.20.2, 10.20.12 et 10.20.22 dans us-east-1b (valeurs
 reprises dans le tableau~\ref{tab:subnets}).}
 \label{fig:c13b}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth,trim=290px 40px 0px 250px,clip]{C17a_rds_secrets_manager.png}
+\caption{Les identifiants maîtres de la base \code{cloud5-dev-db} sont gérés par Secrets
+Manager (\emph{Master credentials ARN} \code{arn:aws:secretsmanager:...:secret:rds!db-...}),
+et la base n'a pas de passerelle d'accès Internet (\emph{Internet access gateway :
+Disabled}).}
+\label{fig:c17a}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth,trim=0px 0px 30px 0px,clip]{C18_rds_subnet_group.png}
+\caption{Le subnet group de la base ne contient que les deux sous-réseaux db
+(10.20.21.0/24 en us-east-1a, 10.20.22.0/24 en us-east-1b).}
+\label{fig:c18}
 \end{figure}
 
 \end{document}
