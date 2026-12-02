@@ -21,6 +21,9 @@
 \usepackage{enumitem}
 \usepackage{tikz}
 \usetikzlibrary{positioning,fit,arrows.meta,backgrounds}
+% Coupures autorisees dans le texte en chasse fixe (noms de variables longs).
+\usepackage[htt]{hyphenat}
+\setlength{\emergencystretch}{2em}
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{../docs/captures/}}
@@ -97,6 +100,7 @@
 \end{titlepage}
 
 \tableofcontents
+\listoffigures
 \newpage
 
 % ---------------------------------------------------------------------------
@@ -287,24 +291,23 @@ qui réalise l'isolation.
 \end{table}
 
 Ce plan a été déployé tel quel dans l'environnement dev. Le tableau~\ref{tab:subnets}
-reprend les valeurs relevées dans la console : les noms et les CIDR viennent de la
-capture C13 (où les six sous-réseaux sont à l'état Available), et les zones de la capture
-C13b. Ces deux captures sont
+reprend les valeurs relevées dans la console : les noms, identifiants, états et CIDR
+viennent de la capture C13, et les zones de la capture C13b. Ces deux captures sont
 reproduites en annexe (figures~\ref{fig:c13} et~\ref{fig:c13b}).
 
 \begin{table}[H]
 \centering
 \footnotesize
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}lllll@{}}
   \toprule
-  \textbf{Nom} & \textbf{CIDR} & \textbf{Zone} \\
+  \textbf{Nom} & \textbf{Identifiant} & \textbf{État} & \textbf{CIDR} & \textbf{Zone} \\
   \midrule
-  \code{cloud5-dev-subnet-public-a} & 10.20.1.0/24  & us-east-1a \\
-  \code{cloud5-dev-subnet-public-b} & 10.20.2.0/24  & us-east-1b \\
-  \code{cloud5-dev-subnet-app-a}    & 10.20.11.0/24 & us-east-1a \\
-  \code{cloud5-dev-subnet-app-b}    & 10.20.12.0/24 & us-east-1b \\
-  \code{cloud5-dev-subnet-db-a}     & 10.20.21.0/24 & us-east-1a \\
-  \code{cloud5-dev-subnet-db-b}     & 10.20.22.0/24 & us-east-1b \\
+  \code{cloud5-dev-subnet-public-a} & \code{subnet-0bd32ed3b249f35d5} & Available & 10.20.1.0/24  & us-east-1a \\
+  \code{cloud5-dev-subnet-public-b} & \code{subnet-06ee772995e68c279} & Available & 10.20.2.0/24  & us-east-1b \\
+  \code{cloud5-dev-subnet-app-a}    & \code{subnet-0dd211aeae3680025} & Available & 10.20.11.0/24 & us-east-1a \\
+  \code{cloud5-dev-subnet-app-b}    & \code{subnet-0aaddb0063e8e47be} & Available & 10.20.12.0/24 & us-east-1b \\
+  \code{cloud5-dev-subnet-db-a}     & \code{subnet-0f5a0ab1d01dd2448} & Available & 10.20.21.0/24 & us-east-1a \\
+  \code{cloud5-dev-subnet-db-b}     & \code{subnet-0815a5d9f6ec84708} & Available & 10.20.22.0/24 & us-east-1b \\
   \bottomrule
 \end{tabular}
 \caption{Les six sous-réseaux déployés dans dev ont exactement les CIDR du plan imposé, et
@@ -391,60 +394,43 @@ storage. L'ordre de création est déduit des références entre modules, sans a
   \item \code{for\_each} ou \code{count} dès qu'une ressource est répétée ou optionnelle.
 \end{itemize}
 
-Le tableau~\ref{tab:modules} résume les interfaces. Le détail de chaque variable (type,
-défaut, validation) est dans le \code{README.md} du module. Les modules sont couverts par
-47~tests \code{terraform test} utilisant \code{mock\_provider} : ils ne demandent aucun
-identifiant AWS, ne créent rien et tournent dans le pipeline (section~\ref{sec:cicd}).
-
-\begin{table}[!htb]
-\centering\footnotesize
-\begin{tabularx}{\linewidth}{@{}p{1.9cm}YYc@{}}
-  \toprule
-  \textbf{Module} & \textbf{Entrées principales} & \textbf{Sorties} & \textbf{Tests} \\
-  \midrule
-  network & \code{name\_prefix}, \code{vpc\_cidr}, \code{azs} (exactement 2), CIDR des
-    trois niveaux, \code{enable\_nat\_gateway} &
-    \code{vpc\_id}, \code{public\_subnet\_ids}, \code{app\_subnet\_ids},
-    \code{db\_subnet\_ids}, \code{nat\_gateway\_enabled} & 5 \\
-  security & \code{name\_prefix}, \code{vpc\_id}, \code{allowed\_http\_cidrs},
-    \code{db\_port} (3306) &
-    ids des SG \code{alb}, \code{app} et \code{db}, \code{instance\_profile\_name} & 9 \\
-  load-balancer & \code{public\_subnet\_ids} (au moins 2), \code{security\_group\_id},
-    \code{health\_check\_path}, \code{deregistration\_delay\_seconds} (30),
-    \code{deletion\_protection} &
-    \code{alb\_arn}, \code{alb\_dns\_name}, \code{alb\_zone\_id}, \code{target\_group\_arn} & 9 \\
-  compute & \code{instance\_type}, \code{min\_size}, \code{max\_size},
-    \code{desired\_capacity} (\code{null}), \code{app\_subnet\_ids},
-    \code{target\_group\_arn}, \code{instance\_profile\_name},
-    \code{encrypt\_root\_volume} (\code{false}) &
-    \code{asg\_name}, \code{launch\_template\_id}, \code{ami\_id} & 8 \\
-  database & \code{db\_subnet\_ids}, \code{security\_group\_id}, \code{db\_instance\_class},
-    \code{db\_username}, \code{allocated\_storage}, \code{multi\_az},
-    \code{skip\_final\_snapshot} ; \textbf{aucun mot de passe} &
-    \code{db\_endpoint}, \code{db\_port}, \code{db\_name}, \code{db\_secret\_arn} & 8 \\
-  storage & \code{name\_prefix}, \code{environment}, \code{force\_destroy},
-    \code{enable\_lifecycle} &
-    \code{bucket\_id}, \code{bucket\_arn}, \code{bucket\_domain\_name} & 8 \\
-  \bottomrule
-\end{tabularx}
-\caption{Interfaces des six modules (\code{name\_prefix} est une entrée de tous les
-modules) et nombre de tests par module.}
-\label{tab:modules}
-\end{table}
-
-Les extraits suivants ont été retenus parce que chacun porte une décision technique. Ils
-sont abrégés : les lignes omises sont signalées par \code{\# ...}, et certains commentaires
-sont raccourcis.
+Les modules sont couverts par 47~tests \code{terraform test} : 5~pour network, 9~pour
+security, 9~pour load-balancer, 8~pour compute, 8~pour database et 8~pour storage. Ces
+tests utilisent \code{mock\_provider} : ils ne demandent aucun identifiant AWS, ne créent
+rien et tournent dans le pipeline (section~\ref{sec:cicd}). Chaque module est présenté
+ci-dessous avec ses entrées et sorties principales (le détail des types, défauts et
+validations est dans son \code{README.md}) et un extrait de code. Les extraits ont été
+retenus parce que chacun porte une décision technique. Ils sont abrégés : les lignes omises
+sont signalées par \code{\# ...}, et certains commentaires sont raccourcis.
 
 \subsection{network : une route optionnelle qui disparaît vraiment}
+
+Le module crée le VPC, les six sous-réseaux (trois groupes en \code{for\_each}),
+l'Internet Gateway, la NAT Gateway optionnelle et une table de routage par niveau.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+  \toprule
+  \textbf{Entrées} & \textbf{Sorties} \\
+  \midrule
+  \code{name\_prefix}, \code{vpc\_cidr}, \code{azs} (exactement 2),
+  \code{public\_subnet\_cidrs}, \code{private\_app\_subnet\_cidrs},
+  \code{private\_db\_subnet\_cidrs}, \code{enable\_nat\_gateway} &
+  \code{vpc\_id}, \code{vpc\_cidr}, \code{public\_subnet\_ids}, \code{app\_subnet\_ids},
+  \code{db\_subnet\_ids}, \code{nat\_gateway\_enabled} \\
+  \bottomrule
+\end{tabularx}
+\caption{Entrées et sorties du module network.}
+\end{table}
 
 La route vers la NAT est une ressource \code{aws\_route} séparée, avec un \code{count}.
 Écrite en bloc \code{dynamic "route"} dans la table, elle ne serait pas supprimée à la
 désactivation de la NAT : l'argument \code{route} est en mode « attributes as blocks », et
 Terraform conserve alors les routes existantes. La table garderait une route
-\emph{blackhole} vers une NAT détruite (section~\ref{sec:problemes}). Un test de non-régression
-vérifie la suppression de la route quand \code{enable\_nat\_gateway} passe de \code{true} à
-\code{false}.
+\emph{blackhole} vers une NAT détruite (section~\ref{sec:problemes}). Un test de
+non-régression vérifie la suppression de la route quand \code{enable\_nat\_gateway} passe
+de \code{true} à \code{false}.
 
 \begin{lstlisting}
 resource "aws_route_table" "app" {        # aucune route inline
@@ -463,11 +449,28 @@ resource "aws_route" "app_nat" {
 
 \subsection{security : une cascade fondée sur les Security Groups}
 
+Le module porte les trois Security Groups en cascade et lit le profil d'instance existant
+\code{LabInstanceProfile}, sans créer aucune ressource IAM.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+  \toprule
+  \textbf{Entrées} & \textbf{Sorties} \\
+  \midrule
+  \code{name\_prefix}, \code{vpc\_id}, \code{allowed\_http\_cidrs} (défaut
+  \code{0.0.0.0/0}), \code{db\_port} (défaut 3306) &
+  \code{alb\_security\_group\_id}, \code{app\_security\_group\_id},
+  \code{db\_security\_group\_id}, \code{instance\_profile\_name} \\
+  \bottomrule
+\end{tabularx}
+\caption{Entrées et sorties du module security.}
+\end{table}
+
 Les règles sont des ressources séparées, et non des blocs inline : les groupes se
 référencent entre eux sans dépendance circulaire. La règle du SG app a pour source le SG
 de l'ALB, et non une plage d'adresses. C'est cette ligne qui fonde la cascade décrite en
-section~\ref{sec:securite}. Le module ne crée aucune ressource IAM : il lit le profil
-existant \code{LabInstanceProfile}.
+section~\ref{sec:securite}.
 
 \begin{lstlisting}
 alb_ingress = {                      # une regle par couple (port, CIDR)
@@ -486,25 +489,81 @@ resource "aws_vpc_security_group_ingress_rule" "app_http_from_alb" {
 
 \subsection{load-balancer : remplacement sans coupure et détection rapide}
 
+Le module crée l'ALB public sur les deux sous-réseaux publics, le target group HTTP~80 et
+le listener HTTP~80. L'ALB rejette les en-têtes HTTP mal formés
+(\code{drop\_invalid\_header\_fields}).
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+  \toprule
+  \textbf{Entrées} & \textbf{Sorties} \\
+  \midrule
+  \code{name\_prefix}, \code{vpc\_id}, \code{public\_subnet\_ids} (au moins 2),
+  \code{security\_group\_id}, \code{health\_check\_path} (défaut \code{/}),
+  \code{deregistration\_delay\_seconds} (défaut 30), \code{deletion\_protection} &
+  \code{alb\_arn}, \code{alb\_dns\_name}, \code{alb\_zone\_id},
+  \code{target\_group\_arn} \\
+  \bottomrule
+\end{tabularx}
+\caption{Entrées et sorties du module load-balancer.}
+\end{table}
+
 Le target group est remplacé sans coupure (\code{create\_before\_destroy}). Or AWS interdit
 que deux target groups portent le même nom en même temps. Le nom reçoit donc un suffixe
-de quatre caractères (\code{cloud5-dev-tg-xxxx}) : un hash des seuls attributs qui forcent
-un remplacement, stable d'un \code{apply} à l'autre. Le tag \code{Name} reste
-\code{cloud5-dev-tg}, conforme à la convention. Les seuils de health check sont courts
-(intervalle de 15~s, 2~échecs ou 2~succès) : une instance en panne est retirée du trafic en
-30~s environ, contre 60~s avec les valeurs par défaut. Le délai de drainage est réduit à
-30~s, au lieu de 300, car une page statique n'a rien à drainer. Enfin,
-\code{drop\_invalid\_header\_fields} fait rejeter les en-têtes HTTP mal formés.
+stable : un hash des seuls attributs qui forcent un remplacement. Le tag \code{Name} reste
+conforme à la convention. Les seuils de health check sont courts (15~s, 2~échecs) : une
+instance en panne est retirée du trafic en 30~s environ, contre 60~s avec les valeurs par
+défaut. Le délai de drainage est réduit à 30~s au lieu de 300, car une page statique n'a
+rien à drainer.
+
+\begin{lstlisting}
+tg_suffix = substr(md5(join("-", [var.vpc_id, local.target_port,
+                   local.target_protocol, local.target_type])), 0, 4)
+
+resource "aws_lb_target_group" "this" {
+  name = "${var.name_prefix}-tg-${local.tg_suffix}"  # cloud5-dev-tg-xxxx
+  # ...
+  health_check {
+    interval            = 15
+    healthy_threshold   = 2
+    unhealthy_threshold = 2
+    # ...
+  }
+  tags = { Name = "${var.name_prefix}-tg" }   # conforme a la convention
+  lifecycle { create_before_destroy = true }
+}
+\end{lstlisting}
 
 \subsection{compute : trois décisions dans le launch template et l'ASG}
+
+Le module crée le launch template (dernière AMI Amazon Linux~2023, \code{user\_data}
+d'installation de nginx), l'Auto Scaling Group et la politique de suivi de cible CPU à
+60\,\%.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+  \toprule
+  \textbf{Entrées} & \textbf{Sorties} \\
+  \midrule
+  \code{name\_prefix}, \code{environment}, \code{instance\_type}, \code{min\_size},
+  \code{max\_size}, \code{desired\_capacity} (défaut \code{null}),
+  \code{app\_subnet\_ids}, \code{security\_group\_id}, \code{target\_group\_arn},
+  \code{instance\_profile\_name}, \code{encrypt\_root\_volume} (défaut \code{false}) &
+  \code{asg\_name}, \code{launch\_template\_id}, \code{ami\_id} \\
+  \bottomrule
+\end{tabularx}
+\caption{Entrées et sorties du module compute.}
+\end{table}
 
 L'extrait réunit trois décisions. La première est le chiffrement du volume racine,
 désactivé par défaut à cause du Learner Lab. La deuxième est IMDSv2 obligatoire. La
 troisième est la référence au \emph{numéro} de version du launch template : la chaîne
 \code{"\$Latest"} ne change jamais, Terraform ne verrait donc aucune modification de l'ASG,
 et l'\emph{instance refresh} ne se déclencherait pas. L'AMI est toujours la dernière
-Amazon Linux~2023 publiée (\code{most\_recent}). Une nouvelle AMI déclenche donc un
-remplacement progressif des instances, au moins 50\,\% restant saines.
+publiée (\code{most\_recent}) : une nouvelle AMI déclenche un remplacement progressif des
+instances, au moins 50\,\% restant saines.
 
 \begin{lstlisting}
 ebs {
@@ -527,6 +586,25 @@ launch_template {
 
 \subsection{database : aucun mot de passe nulle part}
 
+Le module crée le DB subnet group, limité aux sous-réseaux db, et une instance RDS
+MySQL~8.0 en stockage gp3.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+  \toprule
+  \textbf{Entrées} & \textbf{Sorties} \\
+  \midrule
+  \code{name\_prefix}, \code{db\_subnet\_ids} (au moins 2), \code{security\_group\_id},
+  \code{db\_instance\_class}, \code{db\_username}, \code{db\_name}, \code{allocated\_storage}
+  (20 à 100~Go), \code{multi\_az}, \code{skip\_final\_snapshot} ; \textbf{aucune variable
+  de mot de passe} &
+  \code{db\_endpoint}, \code{db\_port}, \code{db\_name}, \code{db\_secret\_arn} \\
+  \bottomrule
+\end{tabularx}
+\caption{Entrées et sorties du module database.}
+\end{table}
+
 AWS génère le mot de passe maître et le stocke dans Secrets Manager : il n'apparaît ni dans
 le code, ni dans une variable, ni dans l'état Terraform. Le module n'expose que l'ARN du
 secret. L'identifiant du snapshot final n'est renseigné que s'il est demandé, faute de
@@ -546,14 +624,170 @@ final_snapshot_identifier   = var.skip_final_snapshot ? null : "${var.name_prefi
 
 \subsection{storage : chiffrement en transit}
 
-Le bucket applicatif \code{<prefix>-assets-<compte>} est versionné, chiffré en AES256,
-fermé à tout accès public, et ses ACL sont désactivées (\code{BucketOwnerEnforced}). Une
-bucket policy \code{DenyInsecureTransport} refuse toute requête sans TLS. Elle complète le
-chiffrement au repos sans rendre le bucket public. Le module est livré et testé, mais il
-n'est pas instancié sur ce compte : une SCP du Learner Lab bloque une lecture dont le
-provider a besoin (section~\ref{sec:securite}).
+Le module crée le bucket applicatif \code{<prefix>-assets-<compte>} avec versioning,
+chiffrement AES256, blocage de l'accès public, ACL désactivées (\code{BucketOwnerEnforced})
+et cycle de vie. Il est livré et testé, mais il n'est pas instancié sur ce compte : une
+SCP du Learner Lab bloque une lecture dont le provider a besoin (section~\ref{sec:securite}).
 
-\label{sec:env}\label{sec:securite}\label{sec:cicd}\label{sec:tests}\label{sec:couts}\label{sec:problemes}
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}YY@{}}
+  \toprule
+  \textbf{Entrées} & \textbf{Sorties} \\
+  \midrule
+  \code{name\_prefix}, \code{environment}, \code{force\_destroy},
+  \code{noncurrent\_version\_expiration\_days} (défaut 30), \code{enable\_lifecycle} &
+  \code{bucket\_id}, \code{bucket\_arn}, \code{bucket\_domain\_name} \\
+  \bottomrule
+\end{tabularx}
+\caption{Entrées et sorties du module storage.}
+\end{table}
+
+La bucket policy refuse toute requête sans TLS. Elle complète le chiffrement au repos par
+un chiffrement en transit, sans rendre le bucket public : elle reste compatible avec le
+blocage de l'accès public.
+
+\begin{lstlisting}
+policy = jsonencode({
+  Version   = "2012-10-17"
+  Statement = [{
+    Sid       = "DenyInsecureTransport"
+    Effect    = "Deny"
+    Principal = "*"
+    Action    = "s3:*"
+    Resource  = [aws_s3_bucket.this.arn, "${aws_s3_bucket.this.arn}/*"]
+    Condition = { Bool = { "aws:SecureTransport" = "false" } }
+  }]
+})
+\end{lstlisting}
+
+% ---------------------------------------------------------------------------
+\section{Environnements et backend distant}
+\label{sec:env}
+% ---------------------------------------------------------------------------
+
+\subsection*{Un seul assemblage, trois environnements}
+
+Les répertoires \code{environments/dev}, \code{test} et \code{prod} contiennent chacun le
+même assemblage des six modules. Leurs fichiers \code{main.tf}, \code{variables.tf} et
+\code{outputs.tf} sont \textbf{strictement identiques}. Seuls changent la clé d'état
+(\code{backend.tf}) et les valeurs des variables (\code{terraform.tfvars.example}). Toute
+différence de comportement passe donc par une variable, jamais par du code modifié dans un
+seul répertoire. Ainsi, test et prod exécutent exactement le code validé en dev. Le script
+\code{scripts/check-env-parity.sh} vérifie cette identité dans le pipeline : il renvoie~1
+si un fichier diverge, et~2 si un fichier manque, pour qu'une erreur de chemin ne passe
+pas pour un succès.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}lccc>{\raggedright\arraybackslash}X@{}}
+  \toprule
+  \textbf{Paramètre} & \textbf{dev} & \textbf{test} & \textbf{prod} & \textbf{Raison en prod} \\
+  \midrule
+  Clé d'état & \code{dev/...} & \code{test/...} & \code{prod/...} & états séparés \\
+  \code{instance\_type} & \code{t3.micro} & \code{t3.micro} & \code{t3.small} & plus de capacité par instance \\
+  \code{min\_size} / \code{max\_size} & 2 / 2 & 2 / 3 & 2 / 4 & marge d'autoscaling \\
+  \code{alb\_deletion\_protection} & \code{false} & \code{false} & \code{true} & empêche la suppression accidentelle de l'ALB \\
+  \code{db\_multi\_az} & \code{false} & \code{false} & \code{true} & base de secours synchrone ; double le coût de la base \\
+  \code{db\_skip\_final\_snapshot} & \code{true} & \code{true} & \code{false} & snapshot final \code{cloud5-prod-db-final} conservé \\
+  \code{assets\_force\_destroy} & \code{true} & \code{true} & \code{false} & un \code{destroy} ne vide pas le bucket \\
+  \code{enable\_assets\_bucket} & \code{false} & \code{false} & \code{true} & intention réelle ; non instanciable sur le lab \\
+  \bottomrule
+\end{tabularx}
+\caption{Ce qui différencie les trois environnements : uniquement des valeurs de variables.}
+\label{tab:envs}
+\end{table}
+
+La variable \code{enable\_assets\_bucket} n'a volontairement pas de valeur par défaut :
+chaque environnement doit faire un choix explicite (section~\ref{sec:securite}).
+
+\textbf{prod n'est jamais déployé.} Il est dimensionné comme une vraie production, et le
+déployer consommerait le crédit nécessaire à dev et à test, sur lesquels portent les tests
+obligatoires. Il reste complet et vérifié : \code{init}, \code{validate} et \code{plan}
+passent avec le même code, à chaque exécution du pipeline. Il démontre la gestion
+multi-environnements et la validation manuelle obligatoire (section~\ref{sec:cicd}). Avec
+ces valeurs, un \code{terraform destroy} de prod serait bloqué par la protection de l'ALB
+et par le bucket non vide : c'est le comportement attendu d'une production.
+
+\subsection*{Fichiers de valeurs : en local et en CI}
+
+\code{terraform.tfvars.example} est un livrable exigé et ne contient aucune valeur
+sensible. En local, il est copié en \code{terraform.tfvars}, fichier ignoré par git et
+chargé automatiquement par Terraform. Le pipeline, lui, le lit directement avec
+\code{-var-file=terraform.tfvars.example}. Aucun fichier de valeurs réel n'est versionné.
+
+\subsection*{Backend distant : un état par environnement, verrouillé}
+
+L'état est stocké dans le bucket S3 \code{cloud5-shared-tfstate-958052550307}, partagé par
+les trois environnements, avec une clé par environnement :
+
+\begin{lstlisting}
+terraform {
+  backend "s3" {
+    bucket       = "cloud5-shared-tfstate-958052550307"
+    key          = "dev/terraform.tfstate"   # test/... et prod/... ailleurs
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true                      # verrouillage natif S3, sans DynamoDB
+  }
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Séparation des états.} Un \code{apply} ou un \code{destroy} sur dev ne peut
+        pas toucher l'état de test ni celui de prod.
+  \item \textbf{Verrouillage natif.} Avec \code{use\_lockfile}, Terraform crée, pendant chaque
+        opération, un objet de verrou à côté de l'état
+        (\code{<env>/terraform.tfstate}\allowbreak\code{.tflock}), sans table DynamoDB. Cette fonction impose Terraform~1.11 ou plus, d'où
+        \code{required\_version >= 1.11.0}. Côté pipeline, un \code{concurrency} empêche
+        en plus deux \code{apply} simultanés sur un même environnement.
+  \item \textbf{Bucket créé hors Terraform.} Terraform ne peut pas créer le bucket qui
+        stocke son propre état : celui-ci doit exister avant le premier \code{init}, et un
+        \code{destroy} qui le supprimerait effacerait l'état de tous les environnements.
+        Le script \code{scripts/bootstrap-backend.ps1} le crée une fois par compte, avec
+        versioning, chiffrement AES256 et blocage de l'accès public.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+{\dpiQuatreVingtSeize
+\includegraphics[width=0.8\linewidth,trim=285px 395px 30px 200px,clip]{C01a_versioning.png}}
+\caption{Le versioning est activé (\emph{Enabled}) sur le bucket d'état
+\code{cloud5-shared-tfstate-958052550307} : un état écrasé ou supprimé reste récupérable.}
+\label{fig:c01a}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.52\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=0px 0px 30px 0px,clip]{C01b_chiffrement.png}}
+  \caption{Le chiffrement par défaut SSE-S3 est actif sur le bucket d'état : les fichiers
+  d'état sont chiffrés au repos.}
+  \label{fig:c01b}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.44\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{C03_backend_init.png}
+  \caption{\code{terraform init} configure le backend \code{s3} et réutilise le provider
+  5.100.0 figé par le fichier de verrouillage.}
+  \label{fig:c03}
+\end{subfigure}
+\caption{Le backend est chiffré, et le poste local installe le même provider que le
+pipeline.}
+\label{fig:c01b03}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth,trim=265px 125px 0px 40px,clip]{C02_etat_dev.png}
+\caption{L'état de dev est stocké à distance, sous sa propre clé
+\code{dev/terraform.tfstate} du bucket partagé, et non sur le poste.}
+\label{fig:c02}
+\end{figure}
+
+\label{sec:securite}\label{sec:cicd}\label{sec:tests}\label{sec:couts}\label{sec:problemes}
 
 % ---------------------------------------------------------------------------
 \appendix
