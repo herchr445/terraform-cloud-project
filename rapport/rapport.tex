@@ -121,7 +121,7 @@ partir du même code. Elle doit être vérifiée et déployée par un pipeline C
 une validation manuelle avant tout déploiement sur test et prod. Le code cible
 Terraform~1.14.6 et le provider \code{hashicorp/aws}~5.100.0, figé par les fichiers
 \code{.terraform.lock.hcl}. L'état est stocké dans S3, et le pipeline tourne sur GitHub
-Actions. Le dépôt compte 63~commits, préfixés selon leur nature (\code{feat}, \code{fix},
+Actions. Le dépôt compte une soixantaine de commits, préfixés selon leur nature (\code{feat}, \code{fix},
 \code{docs}, \code{chore}, \code{test}). Sa documentation est dans le \code{README.md} et
 dans \code{docs/}, et les captures citées ici dans \code{docs/captures/}.
 
@@ -783,7 +783,7 @@ signalés comme tels : ce sont des contraintes d'environnement documentées, pas
   3 & Isolation de la base & sous-réseaux db sans route sortante, base non publique, SG db sans sortie & fig.~\ref{fig:c12}, \ref{fig:isolation} \\
   4 & Absence de secret dans Git & Secrets Manager, secrets GitHub, \code{.gitignore}, aucun \code{.tfvars} réel & fig.~\ref{fig:c17a}, section~\ref{sec:cicd} \\
   5 & Accès administratif & ni SSH ni paire de clés ; SSM Session Manager \textbf{non vérifié} & fig.~\ref{fig:c20} \\
-  6 & Blocage de l'accès public S3 & 4 protections, ACL désactivées, sur les deux buckets & fig.~\ref{fig:c21}, \ref{fig:c01a} \\
+  6 & Blocage de l'accès public S3 & 4 protections, ACL désactivées, sur les deux buckets & fig.~\ref{fig:c21} ; script \code{bootstrap-}\allowbreak\code{backend.ps1} \\
   7 & Chiffrement & au repos (RDS, S3, état) et en transit (S3) ; \textbf{exception : volume EBS racine} & fig.~\ref{fig:isolation}, \ref{fig:c01b03} \\
   8 & Moindre privilège IAM & aucune ressource IAM créée ; \textbf{contrainte LabRole} & script \code{check-no-}\allowbreak\code{iam.sh} \\
   \bottomrule
@@ -1561,8 +1561,9 @@ AWS standard.
 \section{Captures complémentaires}
 % ---------------------------------------------------------------------------
 
-Les captures de cette annexe sont des preuves d'existence. Les valeurs utiles qu'elles
-contiennent sont reprises dans des tableaux lisibles, dans le corps du rapport.
+Les captures de cette annexe sont des preuves d'existence, citées depuis le corps du
+rapport. Pour les figures~\ref{fig:c13} et~\ref{fig:c13b}, les valeurs utiles sont reprises
+dans le tableau~\ref{tab:subnets}.
 
 \begin{figure}[H]
 \centering
