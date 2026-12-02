@@ -121,7 +121,7 @@ partir du même code. Elle doit être vérifiée et déployée par un pipeline C
 une validation manuelle avant tout déploiement sur test et prod. Le code cible
 Terraform~1.14.6 et le provider \code{hashicorp/aws}~5.100.0, figé par les fichiers
 \code{.terraform.lock.hcl}. L'état est stocké dans S3, et le pipeline tourne sur GitHub
-Actions. Le dépôt compte 61~commits, préfixés selon leur nature (\code{feat}, \code{fix},
+Actions. Le dépôt compte 62~commits, préfixés selon leur nature (\code{feat}, \code{fix},
 \code{docs}, \code{chore}, \code{test}). Sa documentation est dans le \code{README.md} et
 dans \code{docs/}, et les captures citées ici dans \code{docs/captures/}.
 
@@ -748,36 +748,10 @@ terraform {
         versioning, chiffrement AES256 et blocage de l'accès public.
 \end{itemize}
 
-\begin{figure}[H]
-\centering
-{\dpiQuatreVingtSeize
-\includegraphics[width=0.8\linewidth,trim=285px 395px 30px 200px,clip]{C01a_versioning.png}}
-\caption{Le versioning est activé (\emph{Enabled}) sur le bucket d'état
-\code{cloud5-shared-tfstate-958052550307} : un état écrasé ou supprimé reste récupérable.}
-\label{fig:c01a}
-\end{figure}
 
-\begin{figure}[H]
-\centering
-\begin{subfigure}[b]{0.52\linewidth}
-  \centering
-  {\dpiQuatreVingtSeize
-  \includegraphics[width=\linewidth,trim=0px 0px 30px 0px,clip]{C01b_chiffrement.png}}
-  \caption{Le chiffrement par défaut SSE-S3 est actif sur le bucket d'état : les fichiers
-  d'état sont chiffrés au repos.}
-  \label{fig:c01b}
-\end{subfigure}\hfill
-\begin{subfigure}[b]{0.44\linewidth}
-  \centering
-  \includegraphics[width=\linewidth]{C03_backend_init.png}
-  \caption{\code{terraform init} configure le backend \code{s3} et réutilise le provider
-  5.100.0 figé par le fichier de verrouillage.}
-  \label{fig:c03}
-\end{subfigure}
-\caption{Le backend est chiffré, et le poste local installe le même provider que le
-pipeline.}
-\label{fig:c01b03}
-\end{figure}
+Le versioning et le chiffrement du bucket d'état, ainsi que la sortie de
+\code{terraform init}, sont reproduits en annexe (figures~\ref{fig:c01a}
+et~\ref{fig:c01b03}).
 
 \begin{figure}[H]
 \centering
@@ -1081,28 +1055,8 @@ protection, et l'\code{apply} partirait sans attendre. \textbf{prod n'est jamais
 et c'est la protection de son environment qui le garantit : aucun \code{apply} ne peut
 démarrer sans une approbation explicite, qui n'a jamais été donnée.
 
-\begin{figure}[H]
-\centering
-\begin{subfigure}[b]{0.49\linewidth}
-  \centering
-  {\dpiQuatreVingtSeize
-  \includegraphics[width=\linewidth,trim=540px 190px 200px 90px,clip]{C10_secrets_github.png}}
-  \caption{Les trois identifiants AWS sont des secrets chiffrés du dépôt, jamais écrits
-  dans le code.}
-  \label{fig:c10}
-\end{subfigure}\hfill
-\begin{subfigure}[b]{0.49\linewidth}
-  \centering
-  {\dpiQuatreVingtSeize
-  \includegraphics[width=\linewidth,trim=540px 270px 200px 140px,clip]{C11a_environnements_github.png}}
-  \caption{\code{test} et \code{prod} portent chacun une règle de protection ;
-  \code{dev} n'en a pas.}
-  \label{fig:c11a}
-\end{subfigure}
-\caption{Les secrets restent hors du dépôt, et les déploiements sur test et prod sont
-protégés.}
-\label{fig:c10c11a}
-\end{figure}
+Les secrets du dépôt et les environments protégés sont reproduits en annexe
+(figure~\ref{fig:c10c11a}).
 
 La figure~\ref{fig:c11} montre cette protection en action. Un déclenchement manuel sur
 \code{test} a exécuté les tests et les trois \code{validate}, puis le job
@@ -1186,13 +1140,8 @@ les health checks.}
 \label{fig:c1415}
 \end{figure}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.92\linewidth,trim=240px 50px 40px 90px,clip]{C16_asg.png}
-\caption{L'Auto Scaling Group est \emph{At desired capacity} (2, limites 2--2) : ses deux
-instances t3.micro sont \emph{InService} et \emph{Healthy}, une par zone.}
-\label{fig:c16}
-\end{figure}
+L'Auto Scaling Group à sa capacité désirée est reproduit en annexe
+(figure~\ref{fig:c16}).
 
 \subsection*{Démonstration du déploiement et de la destruction}
 
@@ -1329,13 +1278,8 @@ reste disponible pendant toute la durée du remplacement.}
 \label{fig:panne}
 \end{figure}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.45\linewidth,trim=520px 187px 518px 145px,clip]{C24_service_continu.png}
-\caption{Après la panne, la page est servie par l'instance de remplacement
-\code{i-0fdab808b8b1422fd} (us-east-1b) : le service est revenu à deux cibles saines.}
-\label{fig:c24}
-\end{figure}
+La page servie par l'instance de remplacement est reproduite en annexe
+(figure~\ref{fig:c24}).
 
 \textbf{Test 7 : auto scaling.} Conformément au cahier des charges (« Modifier
 temporairement la capacité »), \code{max\_size} et \code{desired\_capacity} de l'ASG ont été
@@ -1446,8 +1390,9 @@ compte, il inclut donc les sessions précédentes, et il n'est pas mis à jour e
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.9\linewidth,trim=105px 763px 48px 0px,clip]{C30_credit_restant.png}
-\caption{Après la destruction, le compteur du Learner Lab indique 3,1~USD utilisés sur
-50 : la démonstration n'a entamé qu'une faible part du crédit.}
+\caption{Le compteur du Learner Lab indique 3,1~USD consommés sur les 50 du crédit,
+cumul de toutes les sessions depuis l'ouverture du compte. La démonstration complète décrite
+ici, 1~h~19 d'infrastructure, en représente environ 0,17~USD.}
 \label{fig:c30}
 \end{figure}
 
@@ -1587,7 +1532,6 @@ cause est identifiée, la compensation est en place et la correction est prête 
 AWS standard.
 
 
-
 % ---------------------------------------------------------------------------
 \appendix
 \section{Captures complémentaires}
@@ -1673,6 +1617,76 @@ storage).}
 \caption{Un artefact de plan par environnement (\code{plan-dev}, \code{plan-test},
 \code{plan-prod}) est publié pour relecture.}
 \label{fig:c09}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+{\dpiQuatreVingtSeize
+\includegraphics[width=0.8\linewidth,trim=285px 395px 30px 200px,clip]{C01a_versioning.png}}
+\caption{Le versioning est activé (\emph{Enabled}) sur le bucket d'état
+\code{cloud5-shared-tfstate-958052550307} : un état écrasé ou supprimé reste récupérable.}
+\label{fig:c01a}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.52\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=0px 0px 30px 0px,clip]{C01b_chiffrement.png}}
+  \caption{Le chiffrement par défaut SSE-S3 est actif sur le bucket d'état : les fichiers
+  d'état sont chiffrés au repos.}
+  \label{fig:c01b}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.44\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{C03_backend_init.png}
+  \caption{\code{terraform init} configure le backend \code{s3} et réutilise le provider
+  5.100.0 figé par le fichier de verrouillage.}
+  \label{fig:c03}
+\end{subfigure}
+\caption{Le backend est chiffré, et le poste local installe le même provider que le
+pipeline.}
+\label{fig:c01b03}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.49\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=540px 190px 200px 90px,clip]{C10_secrets_github.png}}
+  \caption{Les trois identifiants AWS sont des secrets chiffrés du dépôt, jamais écrits
+  dans le code.}
+  \label{fig:c10}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=540px 270px 200px 140px,clip]{C11a_environnements_github.png}}
+  \caption{\code{test} et \code{prod} portent chacun une règle de protection ;
+  \code{dev} n'en a pas.}
+  \label{fig:c11a}
+\end{subfigure}
+\caption{Les secrets restent hors du dépôt, et les déploiements sur test et prod sont
+protégés.}
+\label{fig:c10c11a}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,trim=240px 50px 40px 90px,clip]{C16_asg.png}
+\caption{L'Auto Scaling Group est \emph{At desired capacity} (2, limites 2--2) : ses deux
+instances t3.micro sont \emph{InService} et \emph{Healthy}, une par zone.}
+\label{fig:c16}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\linewidth,trim=520px 187px 518px 145px,clip]{C24_service_continu.png}
+\caption{Après la panne, la page est servie par l'instance de remplacement
+\code{i-0fdab808b8b1422fd} (us-east-1b) : le service est revenu à deux cibles saines.}
+\label{fig:c24}
 \end{figure}
 
 \end{document}
