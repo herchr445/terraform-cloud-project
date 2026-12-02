@@ -54,7 +54,7 @@ AWS et ne creent rien.
 6. `aws-actions/configure-aws-credentials@v4` avec les secrets du depot, region `us-east-1`
 7. `terraform init -input=false` (backend S3, cle `<env>/terraform.tfstate`)
 8. `terraform validate`
-9. `terraform plan -input=false -var-file=terraform.tfvars.example -out=tfplan`
+9. `terraform plan -input=false -no-color -var-file=terraform.tfvars.example -out=tfplan`
 10. `terraform show -no-color tfplan > plan.txt`
 11. `actions/upload-artifact@v4` : artefact `plan-<env>`, conserve 7 jours
 12. Sur une pull request : commentaire du plan (tronque a 60 000 caracteres) via

@@ -1056,27 +1056,8 @@ pas exécuté, comme prévu hors déclenchement manuel.}
 \label{fig:c07}
 \end{figure}
 
-\begin{figure}[H]
-\centering
-\begin{subfigure}[b]{0.56\linewidth}
-  \centering
-  {\dpiQuatreVingtSeize
-  \includegraphics[width=\linewidth,trim=450px 85px 50px 105px,clip]{C08_plan_pipeline.png}}
-  \caption{Le job \code{validate (dev)} calcule le plan dans le pipeline
-  (\code{Plan: 44 to add}, avant la désactivation du module storage).}
-  \label{fig:c08}
-\end{subfigure}\hfill
-\begin{subfigure}[b]{0.41\linewidth}
-  \centering
-  {\dpiQuatreVingtSeize
-  \includegraphics[width=\linewidth,trim=0px 132px 371px 0px,clip]{C09_artefacts.png}}
-  \caption{Un artefact de plan par environnement (\code{plan-dev}, \code{plan-test},
-  \code{plan-prod}) est publié pour relecture.}
-  \label{fig:c09}
-\end{subfigure}
-\caption{Chaque exécution produit un plan relisible par environnement.}
-\label{fig:c0809}
-\end{figure}
+Le plan calculé dans le pipeline et les artefacts publiés sont reproduits en annexe
+(figures~\ref{fig:c08} et~\ref{fig:c09}).
 
 \subsection*{Gestion des secrets}
 
@@ -1152,7 +1133,257 @@ deux jobs. En local, en revanche, le plan relu a bien été appliqué tel quel, 
 quel. Elle a un prix : un plan enregistré devient invalide si l'état change entre les deux
 jobs. Ce point est repris dans les limites (section~\ref{sec:limites}).
 
-\label{sec:tests}\label{sec:couts}\label{sec:problemes}\label{sec:limites}
+% ---------------------------------------------------------------------------
+\section{Déploiement et tests}
+\label{sec:tests}
+% ---------------------------------------------------------------------------
+
+\subsection*{Déroulé du déploiement de dev}
+
+L'environnement dev a été déployé et détruit le 2026-11-29. L'infrastructure a existé
+1~h~19, du début du premier \code{apply} (15~h~07) à la fin du \code{destroy} (16~h~26).
+Le déploiement a suivi le cycle du \code{README.md} :
+
+\begin{enumerate}
+  \item \code{terraform init}, \code{fmt -check}, \code{validate}, puis
+        \code{plan -out=tfplan} : 44~ressources à créer (tests~1 à~3) ;
+  \item \code{terraform apply tfplan}, qui applique exactement le plan relu. Le premier
+        \code{apply} s'est arrêté sur deux erreurs, détaillées en
+        section~\ref{sec:problemes}. AWS a refusé la description du SG app, qui contenait une
+        apostrophe : la description a été corrigée et un test de non-régression ajouté.
+        Une SCP du lab a bloqué la relecture du bucket applicatif : le module storage a
+        été désactivé (\code{enable\_assets\_bucket = false}) et le bucket retiré de l'état.
+        Un nouveau plan, relu puis appliqué, a créé les ressources restantes :
+        \textbf{37~ressources} au total, les 44 du plan moins les 7 du module storage ;
+  \item vérification : \code{terraform output}, puis l'URL de l'ALB.
+\end{enumerate}
+
+Un déploiement complet prend environ 8~minutes, dont l'essentiel pour la base RDS. Les
+cibles passent \emph{healthy} environ 80~s après le lancement des instances, bien avant la
+\emph{grace period} de 180~s de l'ASG, qui a donc été conservée. Les
+figures~\ref{fig:c1415} et~\ref{fig:c16} montrent l'état atteint.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=245px 240px 0px 95px,clip]{C14_alb.png}
+  \caption{L'ALB \code{cloud5-dev-alb} est \emph{Active}, exposé à Internet
+  (\emph{Internet-facing}) sur deux zones, protégé par le SG \code{sg-0c4f84d2ec144dc16}.}
+  \label{fig:c14}
+\end{subfigure}
+
+\medskip
+\begin{subfigure}{\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=0px 75px 40px 0px,clip]{C15_target_group_healthy.png}
+  \caption{Les deux instances enregistrées dans le target group sont \emph{Healthy}, une en
+  us-east-1a et une en us-east-1b.}
+  \label{fig:c15}
+\end{subfigure}
+\caption{Le point d'entrée est actif et les deux cibles, réparties sur deux zones, passent
+les health checks.}
+\label{fig:c1415}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,trim=240px 50px 40px 90px,clip]{C16_asg.png}
+\caption{L'Auto Scaling Group est \emph{At desired capacity} (2, limites 2--2) : ses deux
+instances t3.micro sont \emph{InService} et \emph{Healthy}, une par zone.}
+\label{fig:c16}
+\end{figure}
+
+\subsection*{Démonstration du déploiement et de la destruction}
+
+Le cahier des charges demande une démonstration du déploiement et de la destruction. Elle
+n'aura pas lieu en direct : ce livrable est satisfait par trois éléments. Le premier est le
+déroulé documenté ci-dessus, avec ses deux incidents et leur correction. Le deuxième est le
+journal de destruction (\code{Destroy complete! Resources: 37 destroyed.},
+figure~\ref{fig:destroy}). Le troisième est la vérification après destruction, faite à la
+CLI : aucune instance en cours d'exécution portant le tag \code{Project=cloud5}, aucun load
+balancer, aucune base et aucune NAT Gateway. Ces étapes se reproduisent à l'identique avec
+les commandes du \code{README.md}. Un déploiement complet prend environ 8~minutes et peut
+être rejoué sur demande.
+
+\subsection*{Les neuf tests obligatoires}
+
+Le tableau~\ref{tab:tests} reprend les neuf tests du cahier des charges, avec leur
+procédure et leur résultat attendu, et y ajoute le résultat obtenu et la preuve. Les tests~1
+à~3 sont des contrôles de qualité du code ; les tests~4 à~9 portent sur l'infrastructure
+déployée.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}c>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.2cm}Y>{\raggedright\arraybackslash}p{1.4cm}@{}}
+  \toprule
+  \textbf{\#} & \textbf{Test} & \textbf{Procédure} & \textbf{Résultat attendu} &
+    \textbf{Résultat obtenu} & \textbf{Preuve} \\
+  \midrule
+  1 & Format & \code{terraform fmt -check -recursive} & Aucune différence &
+    aucune différence, code retour~0 & fig.~\ref{fig:c04} \\
+  2 & Validation & \code{terraform validate} & Success &
+    \code{Success! The configuration is valid.} & fig.~\ref{fig:c05} \\
+  3 & Plan & \code{terraform plan} & Plan sans erreur &
+    \code{44 to add, 0 to change, 0 to destroy} & fig.~\ref{fig:c06} \\
+  4 & Accès Web & Ouvrir l'URL de l'ALB & Page disponible &
+    page servie par l'ALB : environnement, hostname, instance, zone & fig.~\ref{fig:web} \\
+  5 & Répartition & Actualiser plusieurs fois & Plusieurs hôtes observés &
+    deux hôtes en alternance, un par zone & fig.~\ref{fig:web} \\
+  6 & Panne & Arrêter une instance & Service toujours disponible &
+    service maintenu par l'instance de l'autre zone ; instance arrêtée remplacée
+    automatiquement par l'ASG & fig.~\ref{fig:panne}, \ref{fig:c24} \\
+  7 & Auto Scaling & Modifier temporairement la capacité & Nombre d'instances adapté &
+    capacité portée à 3 : troisième instance \emph{InService} et \emph{Healthy} &
+    fig.~\ref{fig:c26} \\
+  8 & Sécurité DB & Tester depuis Internet & Accès refusé &
+    connexion TCP~3306 impossible, endpoint en adresse privée & fig.~\ref{fig:c27} \\
+  9 & Destruction & \code{terraform destroy} & Ressources supprimées &
+    37~ressources détruites ; console vide de toute ressource du projet & fig.~\ref{fig:destroy} \\
+  \bottomrule
+\end{tabularx}
+\caption{Les neuf tests du cahier des charges : chacun a donné le résultat attendu.}
+\label{tab:tests}
+\end{table}
+
+\textbf{Tests 1 à 3.} Les captures sont en annexe. C04 porte sur \code{environments/dev}.
+Le même contrôle lancé à la racine du dépôt couvre aussi les modules et renvoie~0, et le
+pipeline l'exécute à chaque push. Le plan de 44~ressources a été calculé avant la
+désactivation du module storage, d'où l'écart avec les 37~ressources détruites au test~9.
+
+\textbf{Tests 4 et 5.} La page affiche l'environnement, le hostname, l'identifiant de
+l'instance et sa zone, sur une couleur dérivée de l'identifiant de l'instance. Deux hôtes
+répondent : \code{ip-10-20-12-8} (us-east-1b) et \code{ip-10-20-11-208} (us-east-1a). Une
+série de six requêtes en ligne de commande a donné la même alternance stricte.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.32\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=520px 282px 518px 165px,clip]{C19_page_web.png}
+  \caption{Test~4 : la page est servie par l'ALB.}
+  \label{fig:c19}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=518px 167px 514px 160px,clip]{C22a_hostname_1.png}
+  \caption{Test~5 : premier hôte, \code{ip-10-20-12-8}, us-east-1b.}
+  \label{fig:c22a}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=520px 223px 518px 158px,clip]{C22b_hostname_2.png}
+  \caption{Test~5 : second hôte, \code{ip-10-20-11-208}, us-east-1a.}
+  \label{fig:c22b}
+\end{subfigure}
+\caption{L'application est servie par l'ALB, et les requêtes sont réparties entre deux
+instances situées dans deux zones différentes.}
+\label{fig:web}
+\end{figure}
+
+\textbf{Test 6 : panne.} Une instance a été arrêtée depuis la console EC2, sans commande
+Terraform ni génération de charge. L'historique de l'ASG (figure~\ref{fig:c25}) montre la
+chaîne complète. À 15:08:57~UTC, l'instance arrêtée \code{i-08d29a8749cf1df96} est retirée
+du service. La cause indiquée par AWS est \emph{« an EC2 health check indicating it has been
+terminated or stopped »}. L'ASG est en \code{health\_check\_type = ELB}, mode qui combine
+les contrôles EC2 et ceux du target group : c'est ici le contrôle EC2 qui a détecté l'arrêt.
+Deux secondes plus tard, l'ASG lance l'instance de remplacement \code{i-0fdab808b8b1422fd}.
+Les captures sont décrites telles qu'elles sont :
+
+\begin{itemize}
+  \item \textbf{C23} (figure~\ref{fig:c23}) montre une cible \emph{Healthy}
+        (\code{i-03a2adebc3ef3fafe}, us-east-1a) et une cible \emph{Unhealthy}. Cette
+        dernière est l'instance de \emph{remplacement} \code{i-0fdab808b8b1422fd}, encore en
+        initialisation, et non l'instance arrêtée. La capture prouve qu'une cible saine est
+        restée disponible pendant l'incident : l'ALB n'envoie le trafic qu'aux cibles
+        saines ;
+  \item \textbf{C24} (figure~\ref{fig:c24}) montre la page servie par l'instance de
+        remplacement : elle prouve le retour à deux cibles saines, après l'incident.
+\end{itemize}
+
+Le service est donc resté disponible pendant toute la panne, et la capacité nominale a été
+restaurée sans intervention. Le délai entre l'arrêt et la détection n'apparaît sur aucune
+capture et n'est pas chiffré.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=345px 127px 0px 270px,clip]{C25_asg_remplacement.png}
+  \caption{Historique de l'ASG : l'instance arrêtée \code{i-08d29a8749cf1df96} est retirée
+  du service à 15:08:57~UTC sur un contrôle EC2, puis l'instance \code{i-0fdab808b8b1422fd}
+  est lancée pour la remplacer.}
+  \label{fig:c25}
+\end{subfigure}
+
+\medskip
+\begin{subfigure}{\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=0px 80px 40px 0px,clip]{C23_cible_unhealthy.png}
+  \caption{Pendant l'incident, \code{i-03a2adebc3ef3fafe} reste \emph{Healthy} ; la cible
+  \emph{Unhealthy} est l'instance de remplacement, encore en initialisation.}
+  \label{fig:c23}
+\end{subfigure}
+\caption{Une instance arrêtée est détectée et remplacée automatiquement, et une cible saine
+reste disponible pendant toute la durée du remplacement.}
+\label{fig:panne}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\linewidth,trim=520px 187px 518px 145px,clip]{C24_service_continu.png}
+\caption{Après la panne, la page est servie par l'instance de remplacement
+\code{i-0fdab808b8b1422fd} (us-east-1b) : le service est revenu à deux cibles saines.}
+\label{fig:c24}
+\end{figure}
+
+\textbf{Test 7 : auto scaling.} Conformément au cahier des charges (« Modifier
+temporairement la capacité »), \code{max\_size} et \code{desired\_capacity} de l'ASG ont été
+portés à~3 dans la console, puis remis à~2 ; aucune capture ne montre ce retour.
+\textbf{Ce test valide la capacité de l'ASG à ajuster le nombre d'instances, et non le
+déclenchement automatique par la CPU.} La politique de suivi de cible
+(\code{ASGAverageCPUUtilization}, cible 60\,\%) est déployée, mais elle \textbf{n'a pas été
+déclenchée} pendant les tests : aucune charge CPU artificielle n'a été générée. La
+modification manuelle n'a pas laissé d'écart avec Terraform : les valeurs ont été remises à
+celles du fichier de valeurs, et le code ne fixe pas \code{desired\_capacity}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,trim=345px 120px 40px 100px,clip]{C26_auto_scaling.png}
+\caption{Capacité désirée portée à 3 (limites 2--3) : l'ASG lance une troisième instance
+(\code{i-099cf3f5faddb530c}), et les trois sont \emph{InService} et \emph{Healthy}.}
+\label{fig:c26}
+\end{figure}
+
+\textbf{Test 8 : sécurité de la base.} Il est présenté en section~\ref{sec:securite}
+(figure~\ref{fig:c27}) : depuis Internet, l'endpoint se résout en adresse privée, et la
+connexion TCP~3306 échoue.
+
+\textbf{Test 9 : destruction.} \code{terraform destroy} a supprimé les 37~ressources.
+Deux buckets restent volontairement en place, hors du périmètre de Terraform : le bucket
+d'état, et le bucket applicatif sorti de l'état. Leur coût est négligeable
+(section~\ref{sec:couts}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=0px 0px 400px 0px,clip]{C28_destroy.png}
+  \caption{\code{Destroy complete! Resources: 37 destroyed.}}
+  \label{fig:c28}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\linewidth}
+  \centering
+  \includegraphics[width=\linewidth,trim=0px 0px 420px 0px,clip]{C29_console_vide.png}
+  \caption{Après destruction : aucune instance \code{Project=cloud5} en cours d'exécution,
+  aucun ALB, aucune base, aucune NAT \emph{available}.}
+  \label{fig:c29}
+\end{subfigure}
+\caption{La destruction est complète, et vérifiée à la CLI.}
+\label{fig:destroy}
+\end{figure}
+
+\label{sec:couts}\label{sec:problemes}\label{sec:limites}
 
 % ---------------------------------------------------------------------------
 \appendix
@@ -1196,6 +1427,49 @@ Disabled}).}
 \caption{Le subnet group de la base ne contient que les deux sous-réseaux db
 (10.20.21.0/24 en us-east-1a, 10.20.22.0/24 en us-east-1b).}
 \label{fig:c18}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\linewidth]{C04_fmt.png}
+\caption{Test~1 : \code{terraform fmt -check -recursive} ne signale aucune différence
+(code retour~0).}
+\label{fig:c04}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\linewidth]{C05_validate.png}
+\caption{Test~2 : la configuration de dev est valide (\code{Success! The configuration is
+valid.}).}
+\label{fig:c05}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{C06_plan.png}
+\caption{Test~3 : le plan est calculé sans erreur (\code{Plan: 44 to add, 0 to change,
+0 to destroy}) et enregistré dans \code{tfplan}.}
+\label{fig:c06}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+{\dpiQuatreVingtSeize
+\includegraphics[width=0.85\linewidth,trim=450px 85px 50px 105px,clip]{C08_plan_pipeline.png}}
+\caption{Le job \code{validate (dev)} calcule le plan dans le pipeline
+(\code{Plan: 44 to add, 0 to change, 0 to destroy}, avant la désactivation du module
+storage).}
+\label{fig:c08}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+{\dpiQuatreVingtSeize
+\includegraphics[width=0.7\linewidth,trim=0px 132px 371px 0px,clip]{C09_artefacts.png}}
+\caption{Un artefact de plan par environnement (\code{plan-dev}, \code{plan-test},
+\code{plan-prod}) est publié pour relecture.}
+\label{fig:c09}
 \end{figure}
 
 \end{document}
