@@ -121,7 +121,7 @@ partir du même code. Elle doit être vérifiée et déployée par un pipeline C
 une validation manuelle avant tout déploiement sur test et prod. Le code cible
 Terraform~1.14.6 et le provider \code{hashicorp/aws}~5.100.0, figé par les fichiers
 \code{.terraform.lock.hcl}. L'état est stocké dans S3, et le pipeline tourne sur GitHub
-Actions. Le dépôt compte 54~commits, préfixés selon leur nature (\code{feat}, \code{fix},
+Actions. Le dépôt compte 61~commits, préfixés selon leur nature (\code{feat}, \code{fix},
 \code{docs}, \code{chore}, \code{test}). Sa documentation est dans le \code{README.md} et
 dans \code{docs/}, et les captures citées ici dans \code{docs/captures/}.
 
@@ -1383,7 +1383,210 @@ d'état, et le bucket applicatif sorti de l'état. Leur coût est négligeable
 \label{fig:destroy}
 \end{figure}
 
-\label{sec:couts}\label{sec:problemes}\label{sec:limites}
+% ---------------------------------------------------------------------------
+\section{Estimation des coûts}
+\label{sec:couts}
+% ---------------------------------------------------------------------------
+
+Le tableau~\ref{tab:couts} estime le coût de l'environnement dev tel qu'il a été déployé.
+Hypothèses : région \code{us-east-1}, tarifs à la demande hors taxes relevés le 2026-11-29,
+mois de 730~heures, trafic de démonstration négligeable. Les ressources gratuites (VPC,
+sous-réseaux, tables de routage, Internet Gateway, Security Groups, target group, launch
+template, ASG) ne figurent pas dans le tableau. \textbf{Aucun tarif n'a été relevé
+directement dans la liste de prix officielle d'AWS} : la colonne « Vérification » indique
+l'origine de chacun, et tous les montants sont des estimations à confirmer avec le
+AWS Pricing Calculator.
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}Ycl>{\raggedright\arraybackslash}p{1.5cm}rrr@{}}
+  \toprule
+  \textbf{Ressource} & \textbf{Qté} & \textbf{Tarif unitaire} & \textbf{Vérif.} &
+    \textbf{USD/h} & \textbf{USD/jour} & \textbf{USD/mois} \\
+  \midrule
+  NAT Gateway & 1 & 0,045/h (+ 0,045/Go) & S, O* & 0,0450 & 1,08 & 32,85 \\
+  IPv4 publique de la NAT & 1 & 0,005/h & S & 0,0050 & 0,12 & 3,65 \\
+  Application Load Balancer & 1 & 0,0225/h (+ LCU) & S (LCU : N) & 0,0225 & 0,54 & 16,43 \\
+  IPv4 publiques de l'ALB & 2 & 0,005/h & S & 0,0100 & 0,24 & 7,30 \\
+  EC2 t3.micro & 2 & 0,0104/h & S & 0,0208 & 0,50 & 15,18 \\
+  EBS gp3 8~Go (racine) & 2 & 0,08/Go-mois & N & 0,0018 & 0,04 & 1,28 \\
+  RDS MySQL db.t3.micro mono-AZ & 1 & 0,017/h & S, divergent & 0,0170 & 0,41 & 12,41 \\
+  Stockage RDS gp3 20~Go & 1 & 0,115/Go-mois & N & 0,0032 & 0,08 & 2,30 \\
+  Secret Secrets Manager & 1 & 0,40/mois & N & 0,0005 & 0,01 & 0,40 \\
+  \midrule
+  \textbf{Total dev (estimation)} & & & & \textbf{0,1258} & \textbf{3,02} & \textbf{91,80} \\
+  \bottomrule
+\end{tabularx}
+\par\smallskip
+\begin{minipage}{\linewidth}\footnotesize
+\textbf{S} : tarif donné par au moins une source secondaire, concordante avec les autres
+sources consultées. \textbf{O*} : le même tarif figure sur la page officielle Amazon VPC
+pricing, mais dans un exemple libellé us-east-2. \textbf{divergent} : les sources varient
+(environ 0,0164 à 0,018~USD/h), et la valeur retenue est médiane. \textbf{N} : non vérifié.
+Les postes~N pèsent ensemble moins de 5\,\% du total.
+\end{minipage}
+\caption{Coût estimé de dev par ressource : la NAT Gateway et son adresse IPv4 en
+représentent 40\,\%.}
+\label{tab:couts}
+\end{table}
+
+La NAT et son adresse IPv4 pèsent 40\,\% du total (36,50~USD par mois), et l'ALB avec ses
+adresses IPv4 26\,\%. Les deux instances n'en représentent que 17\,\%. test a le même coût
+que dev. prod, avec deux t3.small et une base Multi-AZ, coûterait environ 0,167~USD par
+heure, soit 121,70~USD par mois ; il n'est jamais déployé.
+
+\textbf{Coût réel de la démonstration.} dev a existé 1~h~19 : $0{,}1258 \times 1{,}32
+\approx 0{,}17$~USD. La troisième instance du test~7 et le trafic ajoutent chacun moins d'un
+centime. L'estimation est légèrement majorée, car les instances n'ont existé qu'à partir de
+15~h~25. Cela représente 0,3\,\% du crédit de 50~USD. Le compteur du lab affiche
+3,1~USD utilisés (figure~\ref{fig:c30}). Ce montant est cumulé depuis l'ouverture du
+compte, il inclut donc les sessions précédentes, et il n'est pas mis à jour en temps réel.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth,trim=105px 763px 48px 0px,clip]{C30_credit_restant.png}
+\caption{Après la destruction, le compteur du Learner Lab indique 3,1~USD utilisés sur
+50 : la démonstration n'a entamé qu'une faible part du crédit.}
+\label{fig:c30}
+\end{figure}
+
+\textbf{Rapport au crédit.} Laissé allumé en continu, dev épuiserait le crédit en
+16,6~jours ; dev et test ensemble, en 8,3~jours. Avec les 46,9~USD restants, dev peut
+tourner environ 370~heures au total. Le crédit permet donc des démonstrations répétées, à
+condition de détruire l'infrastructure après chaque session.
+
+\textbf{Leviers d'économie.}
+\begin{itemize}
+  \item \textbf{Détruire après chaque session}, ce qui est déjà appliqué : 0,17~USD pour
+        une démonstration complète, contre 3,02~USD par jour d'oubli.
+  \item \textbf{La NAT Gateway}, premier poste. Une NAT par zone doublerait ce poste
+        (73~USD par mois). Une instance NAT coûterait environ 11~USD, mais elle serait à
+        administrer. Avec \code{enable\_nat\_gateway = false}, le coût tombe à zéro, mais
+        le \code{user\_data} ne peut plus installer nginx et SSM ne répond plus. Les trois
+        endpoints interface de SSM (environ 44~USD par mois sur deux zones) coûteraient plus
+        cher que la NAT. Une AMI préconstruite avec nginx permettrait de supprimer la NAT si
+        l'on renonce à SSM.
+  \item \textbf{Autres leviers} : une seule instance en dev (le test de répartition sur
+        deux zones devient alors impossible) ; ne pas laisser test allumé en même temps que
+        dev ; les instances réservées en production, sans objet sur un compte de lab.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Problèmes rencontrés et solutions}
+\label{sec:problemes}
+% ---------------------------------------------------------------------------
+
+Le tableau~\ref{tab:problemes} recense les problèmes rencontrés pendant le projet. Les
+quatre premiers sont apparus sur AWS ou pendant la conception du réseau. Les trois
+derniers sont des pièges de conception évités dès l'écriture des modules, et documentés
+dans leurs \code{README.md}.
+
+\begin{table}[H]
+\centering\footnotesize\sloppy
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.4cm}Y@{}}
+  \toprule
+  \textbf{Symptôme} & \textbf{Cause} & \textbf{Correction} \\
+  \midrule
+  Instances terminées aussitôt avec \code{Client.InternalError} &
+    le Learner Lab refuse de lancer une instance dont le volume EBS racine est chiffré &
+    \code{encrypt\_root\_volume = false} par défaut ; chiffrement maintenu sur RDS, S3 et
+    l'état ; variable prête pour un compte standard \\
+  \addlinespace
+  \code{CreateSecurityGroup} : \code{InvalidParameterValue} au premier \code{apply} &
+    apostrophe dans la description du SG app ; AWS n'accepte qu'un jeu de caractères
+    restreint, et le mock des tests ne le vérifiait pas &
+    descriptions reformulées ; test de non-régression \code{descriptions\_charset}
+    (commit \code{27a21dc}) \\
+  \addlinespace
+  Tout \code{plan} échoue : \code{AccessDenied} sur
+    \code{s3:GetBucketObject}\allowbreak\code{LockConfiguration} &
+    SCP du lab ; le provider relit cette configuration à chaque lecture d'un
+    \code{aws\_s3\_bucket} &
+    \code{enable\_assets\_bucket = false}, \code{terraform state rm module.storage} sans
+    suppression, protections appliquées par \code{bootstrap-assets-bucket.ps1}
+    (commits \code{94b6137}, \code{010b2ef}) \\
+  \addlinespace
+  Route \emph{blackhole} vers une NAT détruite si \code{enable\_nat\_gateway} repasse à
+    \code{false} &
+    une route conditionnelle en bloc \code{dynamic "route"} n'est pas supprimée :
+    \code{route} est en mode « attributes as blocks » &
+    route NAT en ressource \code{aws\_route} avec \code{count} ; test de non-régression
+    (commit \code{2445f90}) \\
+  \addlinespace
+  Remplacement impossible d'un target group en \code{create\_before\_destroy} &
+    deux target groups ne peuvent pas porter le même nom en même temps &
+    suffixe stable (hash des attributs qui forcent le remplacement) ; tag \code{Name}
+    conforme \\
+  \addlinespace
+  Une modification du launch template ne déclencherait pas l'\emph{instance refresh} &
+    la chaîne \code{"\$Latest"} ne change jamais, donc Terraform ne voit aucune
+    modification de l'ASG &
+    référence à \code{latest\_version}, le numéro de version \\
+  \addlinespace
+  Tags obligatoires absents des instances, de leurs volumes et de l'ASG &
+    \code{default\_tags} ne s'applique ni aux \code{tag\_specifications} d'un launch
+    template ni aux tags d'un ASG &
+    relecture par \code{data "aws\_default\_tags"} et report explicite \\
+  \bottomrule
+\end{tabularx}
+\caption{Problèmes rencontrés, leur cause et leur correction.}
+\label{tab:problemes}
+\end{table}
+
+Ces corrections ont un point commun : aucune contrainte n'a été contournée. Le chiffrement
+désactivé, le bucket hors de l'état et le rôle imposé sont documentés, compensés quand
+c'est possible, et réversibles par une simple variable sur un compte AWS standard.
+
+% ---------------------------------------------------------------------------
+\section{Limites et perspectives}
+\label{sec:limites}
+% ---------------------------------------------------------------------------
+
+\begin{itemize}
+  \item \textbf{L'apply du pipeline recalcule le plan} au lieu d'appliquer l'artefact relu
+        (section~\ref{sec:cicd}). Perspective : publier \code{tfplan} et le faire appliquer
+        tel quel par le job \code{apply}, en acceptant qu'un plan enregistré devienne
+        invalide si l'état change entre les deux jobs.
+  \item \textbf{La politique de scaling CPU est déployée mais n'a jamais été déclenchée} :
+        le test~7 valide l'ajustement de capacité, pas le déclenchement automatique.
+        Perspective : une montée en charge contrôlée.
+  \item \textbf{La session SSM Session Manager n'a pas été vérifiée.} Seule l'absence
+        d'accès SSH est prouvée.
+  \item \textbf{HTTP seulement}, faute de nom de domaine pour un certificat ACM.
+        Perspective : certificat, listener~443 et redirection de 80 vers 443.
+  \item \textbf{Écarts imposés par le Learner Lab} : rôle \code{LabRole} plus large que
+        nécessaire, volume racine non chiffré, pas d'OIDC donc des secrets à rafraîchir à
+        chaque session, bucket applicatif hors de Terraform. Sur un compte standard, chacun
+        se lève par une variable ou par une ressource IAM dédiée.
+  \item \textbf{NAT Gateway unique} et \textbf{même plage \code{10.20.0.0/16} dans les
+        trois environnements}. Perspective : une NAT par zone en production, et des
+        sous-réseaux dérivés de \code{vpc\_cidr} par \code{cidrsubnet()} pour permettre
+        l'interconnexion.
+  \item \textbf{prod n'a jamais été déployé}, faute de crédit. Il est validé et planifié à
+        chaque exécution du pipeline.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+% ---------------------------------------------------------------------------
+
+Le projet livre une infrastructure trois tiers entièrement décrite en Terraform. Six
+modules, documentés et couverts par 47~tests \code{mock\_provider}, sont assemblés à
+l'identique dans trois environnements dont l'état est séparé et verrouillé. Un pipeline
+GitHub Actions les vérifie et les planifie à chaque changement, et ne déploie qu'après une
+validation manuelle pour test et prod. Les neuf tests obligatoires ont donné le résultat
+attendu sur l'environnement dev, déployé puis détruit en 1~h~19 pour environ 0,17~USD.
+
+Le projet a surtout appris à travailler dans un environnement contraint sans tricher avec
+les exigences. Trois résultats diffèrent d'un déploiement idéal, et le rapport les présente
+tels quels : le volume racine reste non chiffré, le bucket applicatif est géré hors de
+l'état à cause d'une SCP, et l'\code{apply} du pipeline recalcule son plan. Pour chacun, la
+cause est identifiée, la compensation est en place et la correction est prête pour un compte
+AWS standard.
+
+
 
 % ---------------------------------------------------------------------------
 \appendix
