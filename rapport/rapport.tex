@@ -286,25 +286,39 @@ qui réalise l'isolation.
 \label{tab:adressage}
 \end{table}
 
-Les figures~\ref{fig:c12} et~\ref{fig:c13} montrent ce plan tel qu'il a été déployé dans
-l'environnement dev.
+Ce plan a été déployé tel quel dans l'environnement dev. Le tableau~\ref{tab:subnets}
+reprend les valeurs relevées dans la console : les noms et les CIDR viennent de la
+capture C13 (où les six sous-réseaux sont à l'état Available), et les zones de la capture
+C13b. Ces deux captures sont
+reproduites en annexe (figures~\ref{fig:c13} et~\ref{fig:c13b}).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  \textbf{Nom} & \textbf{CIDR} & \textbf{Zone} \\
+  \midrule
+  \code{cloud5-dev-subnet-public-a} & 10.20.1.0/24  & us-east-1a \\
+  \code{cloud5-dev-subnet-public-b} & 10.20.2.0/24  & us-east-1b \\
+  \code{cloud5-dev-subnet-app-a}    & 10.20.11.0/24 & us-east-1a \\
+  \code{cloud5-dev-subnet-app-b}    & 10.20.12.0/24 & us-east-1b \\
+  \code{cloud5-dev-subnet-db-a}     & 10.20.21.0/24 & us-east-1a \\
+  \code{cloud5-dev-subnet-db-b}     & 10.20.22.0/24 & us-east-1b \\
+  \bottomrule
+\end{tabular}
+\caption{Les six sous-réseaux déployés dans dev ont exactement les CIDR du plan imposé, et
+chaque niveau couvre les deux zones (relevé des captures C13 et C13b).}
+\label{tab:subnets}
+\end{table}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\linewidth,trim=0px 20px 0px 75px,clip]{C12_vpc_resource_map.png}
+\includegraphics[width=0.92\linewidth,trim=0px 58px 0px 75px,clip]{C12_vpc_resource_map.png}
 \caption{Le routage isole la base : la table \code{cloud5-dev-rt-db} n'est associée qu'aux
 sous-réseaux db et n'a aucun lien vers l'Internet Gateway ni vers la NAT. Seules les tables
 \code{rt-public} et \code{rt-app} y sont reliées.}
 \label{fig:c12}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth,trim=255px 185px 0px 250px,clip]{C13_subnets.png}
-\caption{Les six sous-réseaux \code{cloud5-dev-subnet-*} existent avec exactement les CIDR
-du plan imposé (les sous-réseaux \code{172.31.*} sont ceux du VPC par défaut du compte). La
-répartition a/b sur us-east-1a et us-east-1b est visible en annexe (figure~\ref{fig:c13b}).}
-\label{fig:c13}
 \end{figure}
 
 \subsection*{Flux et Security Groups}
@@ -314,20 +328,25 @@ Les sources des étages app et db sont désignées par un Security Group, et non
 plage d'adresses. Il en résulte une cascade stricte : Internet, puis l'ALB, puis les
 instances, puis la base.
 
-\begin{table}[H]
+\begin{table}[!htb]
 \centering
 \small
 \begin{tabularx}{\linewidth}{@{}llllY@{}}
   \toprule
   \textbf{Flux} & \textbf{Source} & \textbf{Destination} & \textbf{Port} & \textbf{Règle} \\
   \midrule
-  Trafic web       & Internet      & ALB       & 80, 443 & SG \code{alb} \\
+  Trafic web       & Internet      & ALB       & 80, 443* & SG \code{alb} \\
   Répartition      & ALB           & instances & 80      & SG \code{app} : source = SG \code{alb} \\
   Base de données  & instances     & RDS       & 3306    & SG \code{db} : source = SG \code{app}, aucune sortie \\
   Sortie           & instances     & Internet  & tous    & via la NAT (paquets, agent SSM) \\
-  Administration   & console AWS   & instances & aucun   & SSM Session Manager, pas de SSH \\
+  Administration   & console AWS   & instances & aucun   & SSM Session Manager (non vérifié, section~\ref{sec:securite}), aucune règle SSH entrante \\
   \bottomrule
 \end{tabularx}
+\par\smallskip
+\begin{minipage}{\linewidth}\footnotesize
+* Le port 443 est ouvert pour rester conforme à l'architecture demandée, mais aucun
+listener HTTPS n'est déployé, faute de certificat ACM (section~\ref{sec:securite}).
+\end{minipage}
 \caption{Flux autorisés et règles qui les portent.}
 \label{tab:flux}
 \end{table}
@@ -349,18 +368,216 @@ limites sont assumées et documentées :
         possible sans ré-adressage.
 \end{itemize}
 
-\label{sec:modules}\label{sec:env}\label{sec:securite}\label{sec:cicd}\label{sec:tests}\label{sec:couts}
+% ---------------------------------------------------------------------------
+\section{Conception modulaire}
+\label{sec:modules}
+% ---------------------------------------------------------------------------
+
+L'infrastructure est découpée en six modules, appelés par chaque environnement dans
+l'ordre de leurs dépendances : network, security, load-balancer, compute, database et
+storage. L'ordre de création est déduit des références entre modules, sans aucun
+\code{depends\_on}. Tous les modules suivent les mêmes règles :
+
+\begin{itemize}
+  \item cinq fichiers imposés (\code{main.tf}, \code{variables.tf}, \code{outputs.tf},
+        \code{versions.tf}, \code{README.md}) et un répertoire \code{tests/} ;
+  \item des variables en \code{snake\_case}, typées, décrites et validées sur les valeurs
+        critiques. Par exemple, \code{instance\_type} n'accepte que les trois types
+        autorisés par le lab, et \code{min\_size} vaut au moins~2 ;
+  \item le nommage \code{<projet>-<environnement>-<ressource>} (\code{cloud5-dev-alb}) ;
+  \item aucun tag obligatoire posé ressource par ressource : \code{Project},
+        \code{Environment}, \code{Owner} et \code{ManagedBy} viennent du bloc
+        \code{default\_tags} du provider ;
+  \item \code{for\_each} ou \code{count} dès qu'une ressource est répétée ou optionnelle.
+\end{itemize}
+
+Le tableau~\ref{tab:modules} résume les interfaces. Le détail de chaque variable (type,
+défaut, validation) est dans le \code{README.md} du module. Les modules sont couverts par
+47~tests \code{terraform test} utilisant \code{mock\_provider} : ils ne demandent aucun
+identifiant AWS, ne créent rien et tournent dans le pipeline (section~\ref{sec:cicd}).
+
+\begin{table}[!htb]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{1.9cm}YYc@{}}
+  \toprule
+  \textbf{Module} & \textbf{Entrées principales} & \textbf{Sorties} & \textbf{Tests} \\
+  \midrule
+  network & \code{name\_prefix}, \code{vpc\_cidr}, \code{azs} (exactement 2), CIDR des
+    trois niveaux, \code{enable\_nat\_gateway} &
+    \code{vpc\_id}, \code{public\_subnet\_ids}, \code{app\_subnet\_ids},
+    \code{db\_subnet\_ids}, \code{nat\_gateway\_enabled} & 5 \\
+  security & \code{name\_prefix}, \code{vpc\_id}, \code{allowed\_http\_cidrs},
+    \code{db\_port} (3306) &
+    ids des SG \code{alb}, \code{app} et \code{db}, \code{instance\_profile\_name} & 9 \\
+  load-balancer & \code{public\_subnet\_ids} (au moins 2), \code{security\_group\_id},
+    \code{health\_check\_path}, \code{deregistration\_delay\_seconds} (30),
+    \code{deletion\_protection} &
+    \code{alb\_arn}, \code{alb\_dns\_name}, \code{alb\_zone\_id}, \code{target\_group\_arn} & 9 \\
+  compute & \code{instance\_type}, \code{min\_size}, \code{max\_size},
+    \code{desired\_capacity} (\code{null}), \code{app\_subnet\_ids},
+    \code{target\_group\_arn}, \code{instance\_profile\_name},
+    \code{encrypt\_root\_volume} (\code{false}) &
+    \code{asg\_name}, \code{launch\_template\_id}, \code{ami\_id} & 8 \\
+  database & \code{db\_subnet\_ids}, \code{security\_group\_id}, \code{db\_instance\_class},
+    \code{db\_username}, \code{allocated\_storage}, \code{multi\_az},
+    \code{skip\_final\_snapshot} ; \textbf{aucun mot de passe} &
+    \code{db\_endpoint}, \code{db\_port}, \code{db\_name}, \code{db\_secret\_arn} & 8 \\
+  storage & \code{name\_prefix}, \code{environment}, \code{force\_destroy},
+    \code{enable\_lifecycle} &
+    \code{bucket\_id}, \code{bucket\_arn}, \code{bucket\_domain\_name} & 8 \\
+  \bottomrule
+\end{tabularx}
+\caption{Interfaces des six modules (\code{name\_prefix} est une entrée de tous les
+modules) et nombre de tests par module.}
+\label{tab:modules}
+\end{table}
+
+Les extraits suivants ont été retenus parce que chacun porte une décision technique. Ils
+sont abrégés : les lignes omises sont signalées par \code{\# ...}, et certains commentaires
+sont raccourcis.
+
+\subsection{network : une route optionnelle qui disparaît vraiment}
+
+La route vers la NAT est une ressource \code{aws\_route} séparée, avec un \code{count}.
+Écrite en bloc \code{dynamic "route"} dans la table, elle ne serait pas supprimée à la
+désactivation de la NAT : l'argument \code{route} est en mode « attributes as blocks », et
+Terraform conserve alors les routes existantes. La table garderait une route
+\emph{blackhole} vers une NAT détruite (section~\ref{sec:problemes}). Un test de non-régression
+vérifie la suppression de la route quand \code{enable\_nat\_gateway} passe de \code{true} à
+\code{false}.
+
+\begin{lstlisting}
+resource "aws_route_table" "app" {        # aucune route inline
+  vpc_id = aws_vpc.this.id
+}
+
+resource "aws_route" "app_nat" {
+  count = var.enable_nat_gateway ? 1 : 0  # creee et supprimee avec la NAT
+
+  route_table_id         = aws_route_table.app.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.this[0].id
+}
+# La table db n'a ni route inline ni aws_route : route locale seule.
+\end{lstlisting}
+
+\subsection{security : une cascade fondée sur les Security Groups}
+
+Les règles sont des ressources séparées, et non des blocs inline : les groupes se
+référencent entre eux sans dépendance circulaire. La règle du SG app a pour source le SG
+de l'ALB, et non une plage d'adresses. C'est cette ligne qui fonde la cascade décrite en
+section~\ref{sec:securite}. Le module ne crée aucune ressource IAM : il lit le profil
+existant \code{LabInstanceProfile}.
+
+\begin{lstlisting}
+alb_ingress = {                      # une regle par couple (port, CIDR)
+  for pair in setproduct(keys(local.alb_ports), var.allowed_http_cidrs) :
+  "${pair[0]}-${pair[1]}" => { port = local.alb_ports[pair[0]], cidr = pair[1] }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "app_http_from_alb" {
+  security_group_id            = aws_security_group.app.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
+  referenced_security_group_id = aws_security_group.alb.id  # pas de CIDR
+}
+\end{lstlisting}
+
+\subsection{load-balancer : remplacement sans coupure et détection rapide}
+
+Le target group est remplacé sans coupure (\code{create\_before\_destroy}). Or AWS interdit
+que deux target groups portent le même nom en même temps. Le nom reçoit donc un suffixe
+de quatre caractères (\code{cloud5-dev-tg-xxxx}) : un hash des seuls attributs qui forcent
+un remplacement, stable d'un \code{apply} à l'autre. Le tag \code{Name} reste
+\code{cloud5-dev-tg}, conforme à la convention. Les seuils de health check sont courts
+(intervalle de 15~s, 2~échecs ou 2~succès) : une instance en panne est retirée du trafic en
+30~s environ, contre 60~s avec les valeurs par défaut. Le délai de drainage est réduit à
+30~s, au lieu de 300, car une page statique n'a rien à drainer. Enfin,
+\code{drop\_invalid\_header\_fields} fait rejeter les en-têtes HTTP mal formés.
+
+\subsection{compute : trois décisions dans le launch template et l'ASG}
+
+L'extrait réunit trois décisions. La première est le chiffrement du volume racine,
+désactivé par défaut à cause du Learner Lab. La deuxième est IMDSv2 obligatoire. La
+troisième est la référence au \emph{numéro} de version du launch template : la chaîne
+\code{"\$Latest"} ne change jamais, Terraform ne verrait donc aucune modification de l'ASG,
+et l'\emph{instance refresh} ne se déclencherait pas. L'AMI est toujours la dernière
+Amazon Linux~2023 publiée (\code{most\_recent}). Une nouvelle AMI déclenche donc un
+remplacement progressif des instances, au moins 50\,\% restant saines.
+
+\begin{lstlisting}
+ebs {
+  volume_type = "gp3"
+  volume_size = 8
+  # ...
+  encrypted   = var.encrypt_root_volume  # false : Client.InternalError sur le lab
+}
+metadata_options {                       # IMDSv2 obligatoire (anti-SSRF)
+  # ...
+  http_tokens                 = "required"
+  http_put_response_hop_limit = 1
+}
+# Dans l'ASG :
+launch_template {
+  id      = aws_launch_template.this.id
+  version = aws_launch_template.this.latest_version  # et non "$Latest"
+}
+\end{lstlisting}
+
+\subsection{database : aucun mot de passe nulle part}
+
+AWS génère le mot de passe maître et le stocke dans Secrets Manager : il n'apparaît ni dans
+le code, ni dans une variable, ni dans l'état Terraform. Le module n'expose que l'ARN du
+secret. L'identifiant du snapshot final n'est renseigné que s'il est demandé, faute de
+quoi le \code{destroy} échouerait.
+
+\begin{lstlisting}
+storage_encrypted           = true   # cle geree aws/rds
+manage_master_user_password = true   # mot de passe dans Secrets Manager
+# ...
+publicly_accessible         = false
+db_subnet_group_name        = aws_db_subnet_group.this.name
+# ...
+multi_az                    = var.multi_az  # true en prod uniquement
+skip_final_snapshot         = var.skip_final_snapshot
+final_snapshot_identifier   = var.skip_final_snapshot ? null : "${var.name_prefix}-db-final"
+\end{lstlisting}
+
+\subsection{storage : chiffrement en transit}
+
+Le bucket applicatif \code{<prefix>-assets-<compte>} est versionné, chiffré en AES256,
+fermé à tout accès public, et ses ACL sont désactivées (\code{BucketOwnerEnforced}). Une
+bucket policy \code{DenyInsecureTransport} refuse toute requête sans TLS. Elle complète le
+chiffrement au repos sans rendre le bucket public. Le module est livré et testé, mais il
+n'est pas instancié sur ce compte : une SCP du Learner Lab bloque une lecture dont le
+provider a besoin (section~\ref{sec:securite}).
+
+\label{sec:env}\label{sec:securite}\label{sec:cicd}\label{sec:tests}\label{sec:couts}\label{sec:problemes}
 
 % ---------------------------------------------------------------------------
 \appendix
 \section{Captures complémentaires}
 % ---------------------------------------------------------------------------
 
+Les captures de cette annexe sont des preuves d'existence. Les valeurs utiles qu'elles
+contiennent sont reprises dans des tableaux lisibles, dans le corps du rapport.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,trim=255px 185px 0px 250px,clip]{C13_subnets.png}
+\caption{Les six sous-réseaux \code{cloud5-dev-subnet-*} existent dans le VPC de dev, à
+l'état Available (valeurs reprises dans le tableau~\ref{tab:subnets} ; les sous-réseaux
+\code{172.31.*} sont ceux du VPC par défaut du compte).}
+\label{fig:c13}
+\end{figure}
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth,trim=255px 225px 0px 345px,clip]{C13b_subnets.png}
-\caption{Les sous-réseaux 10.20.1, 10.20.11 et 10.20.21 sont dans us-east-1a ;
-10.20.2, 10.20.12 et 10.20.22 dans us-east-1b : chaque niveau couvre les deux zones.}
+\caption{Chaque niveau de sous-réseaux couvre les deux zones : 10.20.1, 10.20.11 et
+10.20.21 sont dans us-east-1a ; 10.20.2, 10.20.12 et 10.20.22 dans us-east-1b (valeurs
+reprises dans le tableau~\ref{tab:subnets}).}
 \label{fig:c13b}
 \end{figure}
 
