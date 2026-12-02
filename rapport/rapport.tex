@@ -819,23 +819,19 @@ signalés comme tels : ce sont des contraintes d'environnement documentées, pas
 
 \subsection*{1 et 2. Exposition limitée à l'ALB et cascade de Security Groups}
 
-Seul l'ALB est exposé à Internet. Son SG accepte TCP~80 et~443 depuis
-\code{allowed\_http\_cidrs}, qui vaut \code{0.0.0.0/0} par défaut. Les instances n'ont pas
-d'adresse publique, et le SG app n'accepte qu'une source : le SG de l'ALB. Le SG db
-n'accepte que le SG app, sur le port~3306, et n'a aucune règle sortante. La figure~\ref{fig:c20}
-montre cette chaîne telle qu'elle a été déployée. La source de la règle du SG app,
-\code{sg-0c4f84d2ec144dc16}, est l'identifiant du SG de l'ALB, celui qu'affiche la console
-des load balancers (figure~\ref{fig:c14}). Une instance compromise ou une adresse IP connue
-ne suffit donc pas à atteindre la base : il faut appartenir au SG app.
+La cascade est décrite en section~\ref{sec:archi} (tableau~\ref{tab:flux}) et son code en
+section~\ref{sec:modules} : la source de chaque étage est un Security Group, jamais une plage
+d'adresses. La figure~\ref{fig:c20} en apporte la preuve sur l'infrastructure déployée.
+La source de la règle du SG app, \code{sg-0c4f84d2ec144dc16}, est bien l'identifiant du SG
+de l'ALB, celui qu'affiche la console des load balancers (figure~\ref{fig:c14}). Les tests
+du module security vérifient la même chaîne à chaque exécution du pipeline, et l'absence de
+toute source CIDR sur les SG app et db.
 
-\textbf{Port 443 sans listener (écart assumé).} Le cahier des charges demande HTTP et HTTPS
-depuis Internet. Un listener HTTPS exige un certificat ACM, donc un nom de domaine, dont le
-Learner Lab ne dispose pas. Le port~443 est ouvert, mais aucun listener n'y écoute : aucune
-connexion HTTPS ne peut aboutir. En production, on ajouterait le certificat, le listener~443
-et une redirection de 80 vers 443, sans toucher au SG.
-
-L'ALB rejette en outre les requêtes aux en-têtes HTTP mal formés
-(\code{drop\_invalid\_header\_fields = true}) au lieu de les transmettre aux instances.
+\textbf{Réserve : le port 443 n'a pas de listener.} Il est ouvert pour rester conforme à
+l'architecture demandée, mais aucune connexion HTTPS ne peut aboutir : faute de nom de
+domaine sur le Learner Lab, aucun certificat ACM ne peut être émis. En production, on
+ajouterait le certificat, un listener~443 et une redirection de 80 vers 443, sans toucher au
+SG. L'ALB rejette par ailleurs les en-têtes HTTP mal formés (section~\ref{sec:modules}).
 
 \begin{figure}[!htb]
 \centering
@@ -891,10 +887,8 @@ connexion TCP~3306 échoue (figure~\ref{fig:isolation}).
 
 \subsection*{4. Absence de secret dans Git}
 
-Le mot de passe maître de RDS est généré par AWS et stocké dans Secrets Manager
-(\code{manage\_master\_user\_password = true}). Il n'existe ni dans le code, ni dans une
-variable, ni dans l'état Terraform, et aucune variable de mot de passe n'existe
-(figure~\ref{fig:c17a} en annexe). Les identifiants AWS du pipeline sont des secrets
+Le mot de passe maître de RDS est géré par Secrets Manager (section~\ref{sec:modules} ;
+preuve en annexe, figure~\ref{fig:c17a}). Les identifiants AWS du pipeline sont des secrets
 GitHub, masqués dans les journaux (section~\ref{sec:cicd}). Les fichiers \code{*.tfvars},
 l'état et le répertoire \code{.terraform/} sont ignorés par git. Seul
 \code{terraform.tfvars.example}, sans valeur sensible, est versionné. L'output
@@ -917,11 +911,10 @@ VPC endpoints interface (\code{ssm}, \code{ssmmessages}, \code{ec2messages}). Il
 écartés pour leur coût, environ 44~USD par mois sur deux zones contre 36,50~USD pour la NAT
 (section~\ref{sec:couts}).
 
-Le service de métadonnées exige IMDSv2 (\code{http\_tokens = "required"}, limite de 1~saut) :
-une faille SSRF de l'application ne permet plus de lire les identifiants temporaires du
-rôle de l'instance. L'AMI est toujours la dernière Amazon Linux~2023 publiée, et une
-nouvelle AMI déclenche un remplacement progressif des instances : les correctifs de sécurité
-arrivent sans coupure.
+IMDSv2 est obligatoire et l'AMI est toujours la dernière publiée
+(section~\ref{sec:modules}). Une faille SSRF ne permet donc pas de lire les identifiants du
+rôle de l'instance, et les correctifs de sécurité arrivent par remplacement progressif, sans
+coupure. Les tests du module compute vérifient IMDSv2.
 
 \subsection*{6. Blocage de l'accès public S3}
 
@@ -950,23 +943,21 @@ Le 2026-11-29, une requête HTTPS a été acceptée, et la même requête en HTT
 (\code{AccessDenied}, \emph{explicit deny in a resource-based policy}). Le trafic entre le
 navigateur et l'ALB reste en HTTP, faute de certificat (point~1).
 
-\textbf{Exception : le volume EBS racine n'est pas chiffré.} Dans le Learner Lab, une
-instance dont le volume racine est chiffré est terminée aussitôt avec
-\code{Client.InternalError}, et l'ASG relancerait indéfiniment des instances vouées à
-l'échec. \code{encrypt\_root\_volume} vaut donc \code{false} par défaut. L'écart est
-acceptable ici, pour deux raisons. Ce volume ne contient que le système et nginx, recréés à
-l'identique à chaque lancement, et aucune donnée applicative n'y est écrite. Les données
-sensibles, elles, sont chiffrées ailleurs. Sur un compte standard, passer la variable à
-\code{true} suffit, sans autre modification du code.
+\textbf{Exception : le volume EBS racine n'est pas chiffré}
+(\code{encrypt\_root\_volume = false}, section~\ref{sec:modules}). Sur le Learner Lab, une
+instance au volume racine chiffré est terminée aussitôt avec \code{Client.InternalError}.
+L'écart reste limité : ce volume ne contient que le système et nginx, recréés à l'identique
+à chaque lancement, et les données sensibles sont chiffrées ailleurs. Sur un compte
+standard, passer la variable à \code{true} suffit.
 
 \subsection*{8. Moindre privilège IAM}
 
 Le projet ne crée aucune ressource IAM : ni rôle, ni policy, ni profil d'instance. Le module
 security \emph{lit} le profil existant \code{LabInstanceProfile}. Le script
 \code{scripts/check-no-iam.sh} fait échouer le pipeline si un module déclare une ressource
-\code{aws\_iam\_*}, avant toute action sur AWS. \textbf{Contrainte LabRole} : les SCP du lab
-interdisent de créer des rôles. Les instances utilisent donc le rôle imposé \code{LabRole},
-plus large que nécessaire. C'est un écart au moindre privilège imposé, non choisi. En
+\code{aws\_iam\_*}, avant toute action sur AWS. \textbf{Réserve : contrainte LabRole.} Les
+instances utilisent le rôle imposé \code{LabRole} (tableau~\ref{tab:contraintes}), plus
+large que nécessaire : c'est un écart au moindre privilège imposé, non choisi. En
 production, on créerait un rôle dédié, limité à \code{AmazonSSMManagedInstanceCore} et à
 la lecture du seul secret RDS. Il suffirait alors de changer le profil lu par le module
 security.
@@ -992,7 +983,176 @@ traitement suit le même modèle que pour le bucket d'état :
 Sur un compte AWS sans cette SCP, \code{enable\_assets\_bucket = true} suffit pour que
 Terraform gère le bucket et ses protections.
 
-\label{sec:cicd}\label{sec:tests}\label{sec:couts}\label{sec:problemes}
+% ---------------------------------------------------------------------------
+\section{Pipeline CI/CD}
+\label{sec:cicd}
+% ---------------------------------------------------------------------------
+
+Le pipeline \code{.github/workflows/terraform.yml} vérifie, planifie et déploie les trois
+environnements avec GitHub Actions. Ses permissions sont réduites au strict nécessaire :
+lecture du dépôt, et écriture des commentaires de pull request.
+
+\subsection*{Déclencheurs}
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.8cm}ccY@{}}
+  \toprule
+  \textbf{Événement} & \textbf{test-modules} & \textbf{validate (plan)} & \textbf{apply} \\
+  \midrule
+  \code{pull\_request} vers \code{main} & oui & oui, plan commenté sur la PR & non \\
+  \code{push} sur \code{main} & oui & oui & non \\
+  \code{workflow\_dispatch} (manuel) & oui & oui & oui, sur l'environnement choisi
+    (\code{dev} par défaut), après approbation pour test et prod \\
+  \bottomrule
+\end{tabularx}
+\caption{Le déploiement n'est jamais automatique : seul un déclenchement manuel exécute
+le job \code{apply}, et seulement après la réussite de \code{validate}.}
+\label{tab:triggers}
+\end{table}
+
+\subsection*{Les trois jobs}
+
+\textbf{test-modules.} Pour chacun des six modules, en parallèle : \code{terraform init
+-backend=false}, puis \code{terraform test}. Les 47~tests utilisent \code{mock\_provider} :
+ce job ne demande aucun identifiant et ne crée rien. Il conditionne la suite.
+
+\textbf{validate}, en matrice sur dev, test et prod. Avec \code{fail-fast: false}, l'échec
+d'un environnement n'annule pas les autres. Les étapes, dans l'ordre :
+
+\begin{enumerate}
+  \item \code{terraform fmt -check -recursive} à la racine du dépôt ;
+  \item deux \textbf{contrôles statiques}, avant toute action sur AWS.
+        \code{check-no-iam.sh} échoue si un module déclare une ressource \code{aws\_iam\_*} :
+        sans lui, le refus des SCP n'apparaîtrait qu'à l'\code{apply}.
+        \code{check-env-parity.sh} échoue si \code{main.tf}, \code{variables.tf} ou
+        \code{outputs.tf} divergent entre les environnements ;
+  \item l'authentification AWS à partir des secrets du dépôt ;
+  \item \code{terraform init}, \code{validate}, puis
+        \code{plan -var-file=terraform.tfvars.example -out=tfplan} ;
+  \item \code{terraform show -no-color tfplan > plan.txt}, publié en artefact
+        \code{plan-<env>} pour 7~jours. Le \emph{wrapper} de \code{setup-terraform} est
+        désactivé pour que ce fichier contienne la sortie brute ;
+  \item sur une pull request, le plan est commenté sur la PR (tronqué à 60\,000
+        caractères). Il y a un commentaire par environnement, mis à jour à chaque push
+        plutôt que dupliqué.
+\end{enumerate}
+
+\textbf{apply}, uniquement sur \code{workflow\_dispatch} et après \code{validate}. Il cible
+l'\emph{environment} GitHub choisi : pour test et prod, il attend l'approbation d'un
+reviewer avant même de démarrer. Un \code{concurrency} interdit deux \code{apply}
+simultanés sur un même environnement. Après l'authentification et l'\code{init}, il exécute
+\code{terraform apply -auto-approve -var-file=terraform.tfvars.example}. L'option
+\code{-auto-approve} ne contourne pas la validation : l'approbation a lieu en amont, au
+niveau de l'environment.
+
+\begin{figure}[H]
+\centering
+{\dpiQuatreVingtSeize
+\includegraphics[width=0.9\linewidth,trim=0px 80px 40px 230px,clip]{C07_pipeline_vert.png}}
+\caption{Sur une pull request, le pipeline complet réussit en 44~s : les 6~jobs de tests de
+modules, puis les 3~jobs \code{validate}, produisent 3~artefacts. Le job \code{apply} n'est
+pas exécuté, comme prévu hors déclenchement manuel.}
+\label{fig:c07}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.56\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=450px 85px 50px 105px,clip]{C08_plan_pipeline.png}}
+  \caption{Le job \code{validate (dev)} calcule le plan dans le pipeline
+  (\code{Plan: 44 to add}, avant la désactivation du module storage).}
+  \label{fig:c08}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.41\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=0px 132px 371px 0px,clip]{C09_artefacts.png}}
+  \caption{Un artefact de plan par environnement (\code{plan-dev}, \code{plan-test},
+  \code{plan-prod}) est publié pour relecture.}
+  \label{fig:c09}
+\end{subfigure}
+\caption{Chaque exécution produit un plan relisible par environnement.}
+\label{fig:c0809}
+\end{figure}
+
+\subsection*{Gestion des secrets}
+
+La bonne pratique est l'identité fédérée OIDC : GitHub Actions assume un rôle IAM dédié,
+sans aucun secret de longue durée. Elle exige de créer un fournisseur d'identité et un rôle
+IAM, ce que les SCP du Learner Lab interdisent. Le pipeline utilise donc les identifiants
+temporaires de la session de lab, stockés dans trois secrets du dépôt
+(figure~\ref{fig:c10}). Le workflow ne fait que les lire. GitHub masque leurs valeurs dans
+les journaux et ne les transmet pas aux workflows déclenchés depuis un fork. Comme ils
+expirent à chaque fin de session, il faut les rafraîchir au début de chaque session, par
+l'interface ou par \code{gh secret set}, en lisant les valeurs locales sans les afficher.
+Un run lancé avec des secrets périmés échoue à \code{terraform init} sur \code{ExpiredToken}.
+
+\subsection*{Validation manuelle}
+
+Les \emph{environments} GitHub portent la validation manuelle (figure~\ref{fig:c10c11a}).
+\code{dev} n'a pas de reviewer. \code{test} et \code{prod} exigent l'approbation d'un
+reviewer. Ils doivent être créés \emph{avant}
+tout déclenchement manuel : sinon, GitHub crée l'environment à la volée, sans aucune
+protection, et l'\code{apply} partirait sans attendre. \textbf{prod n'est jamais appliqué},
+et c'est la protection de son environment qui le garantit : aucun \code{apply} ne peut
+démarrer sans une approbation explicite, qui n'a jamais été donnée.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.49\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=540px 190px 200px 90px,clip]{C10_secrets_github.png}}
+  \caption{Les trois identifiants AWS sont des secrets chiffrés du dépôt, jamais écrits
+  dans le code.}
+  \label{fig:c10}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\linewidth}
+  \centering
+  {\dpiQuatreVingtSeize
+  \includegraphics[width=\linewidth,trim=540px 270px 200px 140px,clip]{C11a_environnements_github.png}}
+  \caption{\code{test} et \code{prod} portent chacun une règle de protection ;
+  \code{dev} n'en a pas.}
+  \label{fig:c11a}
+\end{subfigure}
+\caption{Les secrets restent hors du dépôt, et les déploiements sur test et prod sont
+protégés.}
+\label{fig:c10c11a}
+\end{figure}
+
+La figure~\ref{fig:c11} montre cette protection en action. Un déclenchement manuel sur
+\code{test} a exécuté les tests et les trois \code{validate}, puis le job
+\code{apply (test)} s'est arrêté en \emph{Waiting} : il attend une revue
+(\emph{Review deployments}). La procédure documentée prévoit de ne jamais approuver,
+puisque l'approbation lancerait un \code{apply} réel sur test et consommerait du crédit,
+et d'annuler le run.
+
+\begin{figure}[H]
+\centering
+{\dpiQuatreVingtSeize
+\includegraphics[width=0.9\linewidth,trim=0px 142px 0px 100px,clip]{C11_validation_manuelle.png}}
+\caption{La validation manuelle est effective : après des tests et des plans réussis, le
+job \code{apply (test)} est bloqué en attente de revue (\emph{test waiting for review}),
+et rien n'est déployé sans approbation.}
+\label{fig:c11}
+\end{figure}
+
+\subsection*{Limite connue : l'apply recalcule le plan}
+
+Le job \code{validate} produit un plan, le publie en artefact (sa version texte,
+\code{plan.txt}) et le commente sur la pull request. Le job \code{apply}, lui, relance une
+planification au lieu d'appliquer le plan relu. \textbf{Conséquence : ce qui est appliqué
+peut différer de ce qui a été revu}, par exemple si une nouvelle AMI est publiée entre les
+deux jobs. En local, en revanche, le plan relu a bien été appliqué tel quel, avec
+\code{terraform apply tfplan}. La correction envisagée consiste à publier aussi le fichier
+\code{tfplan} et à le faire télécharger par le job \code{apply}, qui l'appliquerait tel
+quel. Elle a un prix : un plan enregistré devient invalide si l'état change entre les deux
+jobs. Ce point est repris dans les limites (section~\ref{sec:limites}).
+
+\label{sec:tests}\label{sec:couts}\label{sec:problemes}\label{sec:limites}
 
 % ---------------------------------------------------------------------------
 \appendix
