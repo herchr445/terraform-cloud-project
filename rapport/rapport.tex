@@ -246,19 +246,21 @@ changent (section~\ref{sec:env}).
   \draw[flow] (igw) -- (alba);
   \draw[flow] (igw) -- (albb);
   \draw[flow] (alba) -- (ec2a);
-  \node[right, fill=white, inner sep=1pt] at (1.95, -1.15) {HTTP 80 (SG alb $\to$ SG app)};
   \draw[flow] (albb) -- (ec2b);
   \draw[flow] (alba) -- (ec2b);
   \draw[flow] (albb) -- (ec2a);
   \draw[flow] (ec2a) -- (rds);
-  \node[right, fill=white, inner sep=1pt] at (1.95, -3.45) {3306 (SG app $\to$ SG db)};
   \draw[flow] (ec2b) -- (rds);
   \draw[egress] (ec2a.east) -| (nat.south);
-  \draw[egress] (nat) -- node[right, pos=0.35]{sortie} (igw);
+  \draw[egress] (nat) -- node[right, pos=0.35, fill=white, inner sep=1pt]{sortie} (igw);
   \draw[opt] (rds) -- node[above, fill=white, inner sep=1pt, align=center]{réplication\\synchrone (prod)} (rdsb);
   \draw[opt] (rds.south) -- ++(0,-0.75) -| (sm.south);
   \draw[opt] (ec2b.east) -- (s3);
   \node[font=\scriptsize\itshape, fill=white, inner sep=1pt] at (9.3, -3.45) {Auto Scaling Group : min 2, CPU 60\,\%};
+  % Etiquettes des flux dessinees en dernier : leur fond blanc masque les fleches
+  % qui les croisent.
+  \node[right, fill=white, inner sep=1pt] at (1.95, -1.15) {HTTP 80 (SG alb $\to$ SG app)};
+  \node[right, fill=white, inner sep=1pt] at (1.95, -3.45) {3306 (SG app $\to$ SG db)};
 \end{tikzpicture}
 \caption{L'ALB est le seul point d'entrée public : les instances et la base n'acceptent
 que l'étage précédent, et la base n'a aucune route vers Internet. Les flèches pleines sont
