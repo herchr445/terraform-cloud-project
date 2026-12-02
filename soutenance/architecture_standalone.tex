@@ -1,0 +1,77 @@
+% Figure 1 du rapport (schema d'architecture), compilee seule pour la presentation.
+% Le contenu de tikzpicture est copie tel quel de rapport/rapport.tex : rapport et
+% presentation montrent exactement le meme schema.
+\documentclass[border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,backgrounds}
+\begin{document}
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  box/.style={draw, rounded corners=2pt, align=center, fill=white, inner sep=3pt,
+              minimum height=8mm},
+  sub/.style={draw, rounded corners=3pt, minimum width=5.4cm, minimum height=1.6cm},
+  lab/.style={font=\scriptsize\bfseries, anchor=north west, inner sep=3pt},
+  flow/.style={->, thick},
+  egress/.style={->, dashed, gray!70!black},
+  opt/.style={dotted, thick, gray!70!black}]
+
+  % Sous-reseaux : 3 niveaux x 2 AZ
+  \node[sub, fill=green!7]  (pa) at (2.9,  0)   {};
+  \node[sub, fill=green!7]  (pb) at (9.1,  0)   {};
+  \node[sub, fill=blue!6]   (aa) at (2.9, -2.3) {};
+  \node[sub, fill=blue!6]   (ab) at (9.1, -2.3) {};
+  \node[sub, fill=orange!9] (da) at (2.9, -4.6) {};
+  \node[sub, fill=orange!9] (db) at (9.1, -4.6) {};
+  \node[lab] at (pa.north west) {Public 10.20.1.0/24};
+  \node[lab] at (pb.north west) {Public 10.20.2.0/24};
+  \node[lab] at (aa.north west) {Privé app 10.20.11.0/24};
+  \node[lab] at (ab.north west) {Privé app 10.20.12.0/24};
+  \node[lab] at (da.north west) {Privé db 10.20.21.0/24};
+  \node[lab] at (db.north west) {Privé db 10.20.22.0/24};
+
+  % Composants
+  \node[box] (alba) at (1.9, -0.25) {ALB\\nœud a};
+  \node[box] (nat)  at (4.4, -0.25) {NAT Gateway\\+ EIP};
+  \node[box] (albb) at (9.1, -0.25) {ALB\\nœud b};
+  \node[box] (ec2a) at (1.9, -2.55) {EC2 t3.micro\\nginx, IMDSv2};
+  \node[box] (ec2b) at (9.1, -2.55) {EC2 t3.micro\\nginx, IMDSv2};
+  \node[box] (rds)  at (1.9, -4.85) {RDS MySQL 8.0\\principale, chiffrée};
+  \node[box, dashed] (rdsb) at (9.1, -4.85) {RDS de secours\\prod uniquement};
+  \node[draw, dashed, rounded corners=3pt, fit=(ec2a)(ec2b), inner sep=4pt] {};
+
+  % En-tetes d'AZ, VPC, IGW, Internet
+  \node[font=\small\bfseries] (aza) at (2.9, 1.25) {AZ a (us-east-1a)};
+  \node[font=\small\bfseries] (azb) at (9.1, 1.25) {AZ b (us-east-1b)};
+  \node[draw, thick, rounded corners=5pt, fit=(aza)(azb)(pa)(db), inner sep=6pt,
+        label={[font=\small\bfseries, anchor=south west]north west:VPC 10.20.0.0/16}]
+        (vpc) {};
+  \node[box, fill=gray!12] (igw) at (6.0, 1.25) {Internet\\Gateway};
+  \node[box, fill=gray!12, rounded corners=8pt] (inet) at (6.0, 2.75) {Utilisateurs (Internet)};
+
+  % Services hors VPC
+  \node[box, fill=yellow!12] (s3) at (14.2, -1.15) {Bucket S3\\AES256, TLS seul\\(non instancié\\sur le lab)};
+  \node[box, fill=yellow!12] (sm) at (14.2, -4.6) {Secrets\\Manager\\mot de passe RDS};
+
+  % Flux
+  \draw[flow] (inet) -- node[right]{HTTP 80} (igw);
+  \draw[flow] (igw) -- (alba);
+  \draw[flow] (igw) -- (albb);
+  \draw[flow] (alba) -- (ec2a);
+  \node[right, fill=white, inner sep=1pt] at (1.95, -1.15) {HTTP 80 (SG alb $\to$ SG app)};
+  \draw[flow] (albb) -- (ec2b);
+  \draw[flow] (alba) -- (ec2b);
+  \draw[flow] (albb) -- (ec2a);
+  \draw[flow] (ec2a) -- (rds);
+  \node[right, fill=white, inner sep=1pt] at (1.95, -3.45) {3306 (SG app $\to$ SG db)};
+  \draw[flow] (ec2b) -- (rds);
+  \draw[egress] (ec2a.east) -| (nat.south);
+  \draw[egress] (nat) -- node[right, pos=0.35]{sortie} (igw);
+  \draw[opt] (rds) -- node[above, fill=white, inner sep=1pt, align=center]{réplication\\synchrone (prod)} (rdsb);
+  \draw[opt] (rds.south) -- ++(0,-0.75) -| (sm.south);
+  \draw[opt] (ec2b.east) -- (s3);
+  \node[font=\scriptsize\itshape, fill=white, inner sep=1pt] at (9.3, -3.45) {Auto Scaling Group : min 2, CPU 60\,\%};
+\end{tikzpicture}
+\end{document}

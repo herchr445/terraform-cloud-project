@@ -33,3 +33,6 @@ Thumbs.db
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+
+# Soutenance : PDF intermediaire de la figure (regenere par pdflatex)
+soutenance/architecture_standalone.pdf
