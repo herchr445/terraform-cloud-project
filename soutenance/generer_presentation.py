@@ -280,25 +280,20 @@ def d03_contraintes(prs):
 
 def d04_architecture(prs):
     s = diapo_contenu(prs, "Architecture cible", 4)
-    hauteur_img = Inches(5.25)
+    # Le schema est limite par la hauteur (rapport 1911 x 1168) : il occupe toute la hauteur
+    # disponible sous le titre, centre horizontalement.
+    hauteur_img = Inches(6.0)
     largeur_img = int(hauteur_img * 1911 / 1168)
-    s.shapes.add_picture(str(ICI / "architecture.png"), MARGE_G, Inches(1.5),
-                         height=hauteur_img)
-    x = MARGE_G + largeur_img + Inches(0.35)
-    puces(s, x, Inches(1.5), LARGEUR_UTILE - largeur_img - Inches(0.35), hauteur_img, [
-        ("Trois niveaux, deux zones : ", "public, application, base de données."),
-        ("Seul l'ALB est public ; ", "la base n'a aucune route sortante."),
-        ("Une seule NAT Gateway : ", "un arbitrage de coût assumé."),
-    ], ancre=MSO_ANCHOR.MIDDLE, espace=18)
+    x = int((LARGEUR - largeur_img) / 2)
+    s.shapes.add_picture(str(ICI / "architecture.png"), x, Inches(1.4), height=hauteur_img)
     notes(s, [
         "Voici le schéma, le même que dans le rapport, généré à partir du même code.",
-        "Chaque niveau occupe deux sous-réseaux, un par zone de disponibilité, avec sa propre",
-        "table de routage : c'est le routage qui isole la base, pas seulement les pare-feux.",
-        "L'équilibreur est le seul composant joignable depuis Internet.",
-        "Il n'y a qu'une NAT : si sa zone tombe, les instances de l'autre zone perdent leur",
-        "accès sortant, mais le site continue de répondre. Une NAT par zone doublerait ce poste.",
+        "Trois niveaux sur deux zones : public, application, base de données, chacun avec sa",
+        "propre table de routage. C'est le routage qui isole la base, pas seulement les pare-feux.",
+        "Seul l'équilibreur est public ; la base n'a aucune route sortante.",
+        "Il n'y a qu'une NAT, un arbitrage de coût assumé : si sa zone tombe, les instances de",
+        "l'autre zone perdent leur accès sortant, mais le site continue de répondre.",
     ])
-
 
 def d05_decision(prs):
     s = diapo_contenu(prs, "La décision qui structure tout", 5)
@@ -350,36 +345,44 @@ def d06_etat(prs):
 
 def d07_cascade(prs):
     s = diapo_contenu(prs, "La cascade de sécurité", 7)
-    puces(s, MARGE_G, Inches(1.55), Inches(5.8), Inches(2.6), [
+    puces(s, MARGE_G, Inches(1.55), Inches(5.8), Inches(2.0), [
         ("Internet \u2192 ALB : ", "ports 80 et 443."),
         ("ALB \u2192 instances : ", "port 80, source = SG de l'ALB."),
         ("Instances \u2192 base : ", "port 3306, source = SG app."),
     ], espace=10)
-    puces(s, MARGE_G + Inches(6.05), Inches(1.55), Inches(5.8), Inches(2.6), [
+    puces(s, MARGE_G + Inches(6.05), Inches(1.55), Inches(5.8), Inches(2.0), [
         ("Base : ", "aucune règle sortante, aucune route vers Internet."),
         ("Aucune règle SSH, ", "sur aucun Security Group."),
     ], espace=10)
-    nom = image_rognee(s, "C20a_sg_app.png", MARGE_G, Inches(3.55),
-                       int(LARGEUR_UTILE * 430 / 990), (270, 105, 1218, 495))
-    regle = image_rognee(s, "C20a_sg_app.png", MARGE_G, nom.top + nom.height + Inches(0.12),
-                         LARGEUR_UTILE, (900, 488, 28, 84))
-    legende(s, MARGE_G, regle.top + regle.height + Inches(0.15), LARGEUR_UTILE,
-            "C20a : la seule règle entrante du SG app a pour source sg-0c4f84d2ec144dc16, "
-            "le Security Group de l'ALB.")
+    largeur = Inches(10.4)
+    x = int(MARGE_G + (LARGEUR_UTILE - largeur) / 2)
+    encadre = rectangle(s, x, Inches(3.75), largeur, Inches(1.75), FOND_ENCADRE, bordure=ACCENT)
+    cadre = encadre.text_frame
+    cadre.word_wrap = True
+    cadre.vertical_anchor = MSO_ANCHOR.MIDDLE
+    for i, (debut, suite) in enumerate([
+        ("SG app  \u2014  ", "règle entrante unique : HTTP 80"),
+        ("source = sg-0c4f84d2ec144dc16", "  (le Security Group de l'ALB)"),
+    ]):
+        para = cadre.paragraphs[0] if i == 0 else cadre.add_paragraph()
+        para.alignment = PP_ALIGN.CENTER
+        _run(para, debut, 24, gras=True)
+        _run(para, suite, 24)
+    texte(s, x, Inches(5.6), largeur, Inches(0.4), "capture C20a, rapport section 5",
+          taille=14, couleur=GRIS, italique=True, align=PP_ALIGN.CENTER)
     notes(s, [
         "C'est l'affirmation centrale du volet sécurité : chaque étage n'accepte que l'étage",
         "précédent, désigné par son Security Group, jamais par une plage d'adresses.",
-        "Sur la capture, la source de la règle du SG app est sg-0c4f84d2ec144dc16 : c'est",
+        "La seule règle entrante du SG app a pour source sg-0c4f84d2ec144dc16 : c'est",
         "l'identifiant du Security Group de l'ALB, que l'on retrouve dans la console des",
         "load balancers. Une adresse IP connue ne suffit donc pas pour atteindre une instance.",
         "Le port 443 est ouvert pour respecter l'architecture demandée, mais aucun listener",
         "HTTPS n'existe, faute de nom de domaine pour un certificat.",
     ])
 
-
 def d08_preuves(prs):
     s = diapo_contenu(prs, "Ce qui est prouvé, ce qui ne l'est pas", 8)
-    hauteur = Inches(4.3)
+    hauteur = Inches(4.6)
     haut = centre(hauteur)
     largeur = Inches(5.6)
     puces(s, MARGE_G, haut, largeur, hauteur, [
@@ -391,11 +394,28 @@ def d08_preuves(prs):
     ], intertitre="Prouvé", espace=12)
     x = MARGE_G + largeur + Inches(0.6)
     rectangle(s, x - Inches(0.3), haut, Pt(1.5), hauteur, GRIS)
-    puces(s, x, haut, largeur, hauteur, [
-        ("Session SSM : ", "jamais ouverte, non vérifiée."),
-        ("Politique de scaling CPU : ", "déployée, jamais déclenchée."),
-        ("Volume racine : ", "non chiffré, refusé par le Learner Lab."),
-    ], intertitre="Non démontré", espace=12)
+    zone = s.shapes.add_textbox(x, haut, largeur, hauteur)
+    cadre = zone.text_frame
+    cadre.word_wrap = True
+    para = cadre.paragraphs[0]
+    para.space_after = Pt(12)
+    _run(para, "Ce qui reste à démontrer", 18, gras=True, couleur=ACCENT)
+    for point, etat, preuve in [
+        ("Session SSM : ", "jamais ouverte, non vérifiée.",
+         "ouvrir une session depuis la console, capture à l'appui"),
+        ("Politique de scaling CPU : ", "déployée, jamais déclenchée.",
+         "générer une charge contrôlée"),
+        ("Volume racine : ", "non chiffré, refusé par le Learner Lab.",
+         "passer encrypt_root_volume à true sur un compte AWS standard"),
+    ]:
+        para = cadre.add_paragraph()
+        para.space_after = Pt(2)
+        _run(para, "\u25AA  ", 18, couleur=ACCENT)
+        _run(para, point, 18, gras=True)
+        _run(para, etat, 18)
+        para = cadre.add_paragraph()
+        para.space_after = Pt(12)
+        _run(para, "     \u2192 pour le prouver : " + preuve, 16, couleur=GRIS, italique=True)
     notes(s, [
         "Cette diapositive est volontairement inconfortable.",
         "À gauche, ce que j'ai prouvé par une capture ou une commande sur l'infrastructure réelle.",
@@ -405,22 +425,26 @@ def d08_preuves(prs):
         "volume racine n'est pas chiffré parce que le lab le refuse ; les données, elles, le sont.",
     ])
 
-
 def d09_pipeline(prs):
     s = diapo_contenu(prs, "Le pipeline", 9)
-    largeur_g = Inches(5.2)
-    puces(s, MARGE_G, Inches(1.6), largeur_g, Inches(5.2), [
+    puces(s, MARGE_G, Inches(1.55), Inches(5.8), Inches(2.3), [
         ("Trois jobs : ", "tests des modules, validate sur dev, test et prod, puis apply."),
         ("Deux contrôles statiques ", "avant toute action sur AWS."),
         ("Plan publié en artefact ", "et commenté sur la pull request."),
+    ], espace=10)
+    puces(s, MARGE_G + Inches(6.05), Inches(1.55), Inches(5.8), Inches(2.3), [
         ("Apply manuel uniquement ; ", "test et prod attendent une approbation."),
         ("Limite : ", "l'apply recalcule le plan au lieu d'appliquer le plan relu."),
-    ], espace=14)
-    x = MARGE_G + largeur_g + Inches(0.3)
-    w = LARGEUR_UTILE - largeur_g - Inches(0.3)
-    pic = image_rognee(s, "C07_pipeline_vert.png", x, Inches(1.75), w, (0, 230, 40, 80))
-    legende(s, x, pic.top + pic.height + Inches(0.15), w,
-            "C07 : pipeline réussi en 44 s sur une pull request ; apply non exécuté.")
+    ], espace=10)
+    # C07 : bandeau de resultat, puis enchainement des jobs
+    bandeau = image_rognee(s, "C07_pipeline_vert.png", MARGE_G, Inches(3.85), LARGEUR_UTILE,
+                           (440, 340, 45, 431))
+    graphe = image_rognee(s, "C07_pipeline_vert.png", MARGE_G,
+                          bandeau.top + bandeau.height + Inches(0.08), LARGEUR_UTILE,
+                          (440, 578, 45, 154))
+    legende(s, MARGE_G, graphe.top + graphe.height + Inches(0.08), LARGEUR_UTILE,
+            "C07 : Success en 44 s, 3 artefacts ; les 6 tests de modules puis les 3 validate "
+            "réussissent, apply n'est pas exécuté.")
     notes(s, [
         "Le pipeline commence par les tests des six modules, sans identifiant.",
         "Ensuite, pour chaque environnement, il vérifie le format, refuse toute ressource IAM,",
@@ -430,7 +454,6 @@ def d09_pipeline(prs):
         "Une limite assumée : le job apply recalcule son plan au lieu d'appliquer celui qui a",
         "été relu. En local, en revanche, j'ai bien appliqué le plan relu tel quel.",
     ])
-
 
 def d10_qualite(prs):
     s = diapo_contenu(prs, "La qualité du code", 10)
@@ -478,7 +501,11 @@ def d11_tests(prs):
         ["7. Auto Scaling", "capacité portée à 3 à la main ; troisième instance saine"],
         ["8. Sécurité DB", "connexion TCP 3306 impossible depuis Internet"],
         ["9. Destruction", "37 ressources détruites ; console vide de toute ressource du projet"],
-    ], [Inches(3.0), Inches(8.85)], taille=17, hauteur_ligne=Inches(0.5))
+    ], [Inches(3.0), Inches(8.85)], taille=17, hauteur_ligne=Inches(0.46))
+    texte(s, MARGE_G, Inches(6.25), LARGEUR_UTILE, Inches(0.5),
+          "Les 44 du plan incluent le module storage, désactivé ensuite à cause de la SCP S3 "
+          "(diapositive 12) : 37 ressources déployées puis détruites.",
+          taille=14, couleur=GRIS, italique=True)
     notes(s, [
         "Les neuf tests du cahier des charges ont tous donné le résultat attendu.",
         "Deux nuances. Au test 6, c'est le contrôle de santé EC2 de l'Auto Scaling Group qui a",
