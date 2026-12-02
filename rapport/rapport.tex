@@ -121,7 +121,7 @@ partir du même code. Elle doit être vérifiée et déployée par un pipeline C
 une validation manuelle avant tout déploiement sur test et prod. Le code cible
 Terraform~1.14.6 et le provider \code{hashicorp/aws}~5.100.0, figé par les fichiers
 \code{.terraform.lock.hcl}. L'état est stocké dans S3, et le pipeline tourne sur GitHub
-Actions. Le dépôt compte 62~commits, préfixés selon leur nature (\code{feat}, \code{fix},
+Actions. Le dépôt compte 63~commits, préfixés selon leur nature (\code{feat}, \code{fix},
 \code{docs}, \code{chore}, \code{test}). Sa documentation est dans le \code{README.md} et
 dans \code{docs/}, et les captures citées ici dans \code{docs/captures/}.
 
@@ -317,7 +317,7 @@ chaque niveau couvre les deux zones (relevé des captures C13 et C13b).}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\linewidth,trim=0px 58px 0px 75px,clip]{C12_vpc_resource_map.png}
+\includegraphics[width=\linewidth,trim=425px 58px 30px 75px,clip]{C12_vpc_resource_map.png}
 \caption{Le routage isole la base : la table \code{cloud5-dev-rt-db} n'est associée qu'aux
 sous-réseaux db et n'a aucun lien vers l'Internet Gateway ni vers la NAT. Seules les tables
 \code{rt-public} et \code{rt-app} y sont reliées.}
@@ -755,7 +755,8 @@ et~\ref{fig:c01b03}).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth,trim=265px 125px 0px 40px,clip]{C02_etat_dev.png}
+\includegraphics[width=0.465\linewidth,trim=30px 428px 1406px 52px,clip]{C02_etat_dev.png}\hspace*{0.135\linewidth}\\[3pt]
+\includegraphics[width=0.6\linewidth,trim=300px 132px 1001px 318px,clip]{C02_etat_dev.png}
 \caption{L'état de dev est stocké à distance, sous sa propre clé
 \code{dev/terraform.tfstate} du bucket partagé, et non sur le poste.}
 \label{fig:c02}
@@ -811,18 +812,22 @@ SG. L'ALB rejette par ailleurs les en-têtes HTTP mal formés (section~\ref{sec:
 \centering
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=0.9\linewidth,trim=265px 60px 0px 90px,clip]{C20a_sg_app.png}
-  \caption{SG app : une seule règle entrante, HTTP~80, dont la source est le SG de l'ALB
-  (\code{sg-0c4f84d2ec144dc16}). Aucune règle sur le port~22.}
+  \includegraphics[width=0.413\linewidth,trim=270px 495px 1218px 105px,clip]{C20a_sg_app.png}\\[2pt]
+  \includegraphics[width=0.95\linewidth,trim=900px 84px 28px 488px,clip]{C20a_sg_app.png}
+  \caption{SG app (\code{cloud5-dev-sg-app}) : une seule règle entrante, HTTP~80, dont la
+  source est le SG de l'ALB (\code{sg-0c4f84d2ec144dc16}). Aucune règle sur le port~22.}
   \label{fig:c20a}
 \end{subfigure}
 
 \medskip
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=0.9\linewidth,trim=265px 225px 0px 80px,clip]{C20b_sg_db.png}
-  \caption{SG db : une seule règle entrante, MySQL~3306, dont la source est le SG app
-  (\code{sg-0ecff11101871565f}) ; aucune règle sortante (\emph{0 Permission entries}).}
+  \includegraphics[width=0.43\linewidth,trim=270px 654px 1180px 98px,clip]{C20b_sg_db.png}\hspace{1.5cm}%
+  \includegraphics[width=0.22\linewidth,trim=1090px 483px 592px 265px,clip]{C20b_sg_db.png}\\[2pt]
+  \includegraphics[width=0.95\linewidth,trim=900px 245px 22px 480px,clip]{C20b_sg_db.png}
+  \caption{SG db (\code{cloud5-dev-sg-db}) : une seule règle entrante, MySQL~3306, dont la
+  source est le SG app (\code{sg-0ecff11101871565f}) ; aucune règle sortante
+  (\emph{Outbound rules count : 0 Permission entries}).}
   \label{fig:c20b}
 \end{subfigure}
 \caption{La cascade repose sur des Security Groups et non sur des plages d'adresses :
@@ -841,17 +846,31 @@ connexion TCP~3306 échoue (figure~\ref{fig:isolation}).
 
 \begin{figure}[H]
 \centering
-\begin{subfigure}[t]{0.49\linewidth}
-  \centering
-  \includegraphics[width=\linewidth,trim=0px 230px 330px 0px,clip]{C17b_rds_prive.png}
-  \caption{\code{PubliclyAccessible: false}, \code{StorageEncrypted: true}, subnet group
-  limité aux deux sous-réseaux db.}
+\begin{subfigure}{\linewidth}
+\begin{lstlisting}[language={},basicstyle=\ttfamily\small]
+PS C:\dev\terraform-cloud-project> aws rds describe-db-instances --db-instance-identifier cloud5-dev-db --query "DBInstances[0].{PubliclyAccessible:PubliclyAccessible,StorageEncrypted:StorageEncrypted,SubnetGroup:DBSubnetGroup.DBSubnetGroupName,Subnets:DBSubnetGroup.Subnets[].SubnetIdentifier,MultiAZ:MultiAZ}"
+{
+    "PubliclyAccessible": false,
+    "StorageEncrypted": true,
+    "SubnetGroup": "cloud5-dev-db-subnet-group",
+    "Subnets": [
+        "subnet-0f5a0ab1d01dd2448",
+        "subnet-0815a5d9f6ec84708"
+    ],
+    "MultiAZ": false
+}
+\end{lstlisting}
+  \caption{Sortie réelle de la commande, exécutée le 2026-11-29 sur la base de dev
+  (transcrite de la capture C17b) : \code{PubliclyAccessible: false},
+  \code{StorageEncrypted: true}, subnet group limité aux deux sous-réseaux db.}
   \label{fig:c17b}
-\end{subfigure}\hfill
-\begin{subfigure}[t]{0.49\linewidth}
+\end{subfigure}
+
+\medskip
+\begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=\linewidth]{C27_db_inaccessible.png}
-  \caption{Depuis Internet, l'endpoint se résout en 10.20.22.19 (privée) et
+  \includegraphics[width=0.7\linewidth,trim=0px 40px 390px 0px,clip]{C27_db_inaccessible.png}
+  \caption{Depuis Internet, l'endpoint se résout en 10.20.22.19 (adresse privée) et
   \code{TcpTestSucceeded : False}.}
   \label{fig:c27}
 \end{subfigure}
@@ -900,9 +919,10 @@ appliquées et vérifiées. Le bucket d'état les tient de \code{bootstrap-backe
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth,trim=300px 30px 0px 350px,clip]{C21_s3_public_access.png}
+\includegraphics[width=0.39\linewidth,trim=315px 343px 1213px 365px,clip]{C21_s3_public_access.png}\hspace*{0.41\linewidth}\\[2pt]
+\includegraphics[width=0.8\linewidth,trim=315px 29px 813px 475px,clip]{C21_s3_public_access.png}
 \caption{Sur le bucket applicatif \code{cloud5-dev-assets-958052550307}, \emph{Block all
-public access} est actif, avec ses quatre réglages individuels.}
+public access} est \emph{On}, avec ses quatre réglages individuels cochés.}
 \label{fig:c21}
 \end{figure}
 
@@ -1121,7 +1141,8 @@ figures~\ref{fig:c1415} et~\ref{fig:c16} montrent l'état atteint.
 \centering
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=245px 240px 0px 95px,clip]{C14_alb.png}
+  \includegraphics[width=0.62\linewidth,trim=300px 255px 958px 318px,clip]{C14_alb.png}\hfill
+  \includegraphics[width=0.36\linewidth,trim=1360px 255px 173px 318px,clip]{C14_alb.png}
   \caption{L'ALB \code{cloud5-dev-alb} est \emph{Active}, exposé à Internet
   (\emph{Internet-facing}) sur deux zones, protégé par le SG \code{sg-0c4f84d2ec144dc16}.}
   \label{fig:c14}
@@ -1130,7 +1151,7 @@ figures~\ref{fig:c1415} et~\ref{fig:c16} montrent l'état atteint.
 \medskip
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=0px 75px 40px 0px,clip]{C15_target_group_healthy.png}
+  \includegraphics[width=0.85\linewidth,trim=0px 81px 551px 150px,clip]{C15_target_group_healthy.png}
   \caption{Les deux instances enregistrées dans le target group sont \emph{Healthy}, une en
   us-east-1a et une en us-east-1b.}
   \label{fig:c15}
@@ -1209,19 +1230,19 @@ série de six requêtes en ligne de commande a donné la même alternance strict
 \centering
 \begin{subfigure}[t]{0.32\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=520px 282px 518px 165px,clip]{C19_page_web.png}
-  \caption{Test~4 : la page est servie par l'ALB.}
+  \includegraphics[width=\linewidth,trim=565px 387px 878px 300px,clip]{C19_page_web.png}
+  \caption{Test~4 : la page répond, servie par une instance de dev (capture C19, prise à l'URL de l'ALB).}
   \label{fig:c19}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=518px 167px 514px 160px,clip]{C22a_hostname_1.png}
+  \includegraphics[width=\linewidth,trim=563px 272px 872px 298px,clip]{C22a_hostname_1.png}
   \caption{Test~5 : premier hôte, \code{ip-10-20-12-8}, us-east-1b.}
   \label{fig:c22a}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=520px 223px 518px 158px,clip]{C22b_hostname_2.png}
+  \includegraphics[width=\linewidth,trim=565px 328px 878px 296px,clip]{C22b_hostname_2.png}
   \caption{Test~5 : second hôte, \code{ip-10-20-11-208}, us-east-1a.}
   \label{fig:c22b}
 \end{subfigure}
@@ -1268,7 +1289,7 @@ capture et n'est pas chiffré.
 \medskip
 \begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=0px 80px 40px 0px,clip]{C23_cible_unhealthy.png}
+  \includegraphics[width=0.85\linewidth,trim=50px 90px 646px 222px,clip]{C23_cible_unhealthy.png}
   \caption{Pendant l'incident, \code{i-03a2adebc3ef3fafe} reste \emph{Healthy} ; la cible
   \emph{Unhealthy} est l'instance de remplacement, encore en initialisation.}
   \label{fig:c23}
@@ -1293,7 +1314,8 @@ celles du fichier de valeurs, et le code ne fixe pas \code{desired\_capacity}.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\linewidth,trim=345px 120px 40px 100px,clip]{C26_auto_scaling.png}
+\includegraphics[width=0.535\linewidth,trim=345px 583px 828px 155px,clip]{C26_auto_scaling.png}\hspace*{0.415\linewidth}\\[3pt]
+\includegraphics[width=0.95\linewidth,trim=370px 128px 218px 488px,clip]{C26_auto_scaling.png}
 \caption{Capacité désirée portée à 3 (limites 2--3) : l'ASG lance une troisième instance
 (\code{i-099cf3f5faddb530c}), et les trois sont \emph{InService} et \emph{Healthy}.}
 \label{fig:c26}
@@ -1310,15 +1332,17 @@ d'état, et le bucket applicatif sorti de l'état. Leur coût est négligeable
 
 \begin{figure}[H]
 \centering
-\begin{subfigure}[t]{0.49\linewidth}
+\begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=0px 0px 400px 0px,clip]{C28_destroy.png}
+  \includegraphics[width=0.85\linewidth,trim=0px 0px 400px 0px,clip]{C28_destroy.png}
   \caption{\code{Destroy complete! Resources: 37 destroyed.}}
   \label{fig:c28}
-\end{subfigure}\hfill
-\begin{subfigure}[t]{0.49\linewidth}
+\end{subfigure}
+
+\medskip
+\begin{subfigure}{\linewidth}
   \centering
-  \includegraphics[width=\linewidth,trim=0px 0px 420px 0px,clip]{C29_console_vide.png}
+  \includegraphics[width=0.85\linewidth,trim=0px 0px 420px 0px,clip]{C29_console_vide.png}
   \caption{Après destruction : aucune instance \code{Project=cloud5} en cours d'exécution,
   aucun ALB, aucune base, aucune NAT \emph{available}.}
   \label{fig:c29}
@@ -1389,7 +1413,7 @@ compte, il inclut donc les sessions précédentes, et il n'est pas mis à jour e
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.9\linewidth,trim=105px 763px 48px 0px,clip]{C30_credit_restant.png}
+\includegraphics[width=0.8\linewidth,trim=440px 781px 668px 100px,clip]{C30_credit_restant.png}
 \caption{Le compteur du Learner Lab indique 3,1~USD consommés sur les 50 du crédit,
 cumul de toutes les sessions depuis l'ouverture du compte. La démonstration complète décrite
 ici, 1~h~19 d'infrastructure, en représente environ 0,17~USD.}
