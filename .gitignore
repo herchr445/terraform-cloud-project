@@ -24,3 +24,12 @@ plan.txt
 # OS / IDE
 .DS_Store
 Thumbs.db
+
+# LaTeX (rapport) : fichiers auxiliaires
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz

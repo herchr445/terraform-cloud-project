@@ -1,0 +1,367 @@
+\documentclass[12pt,a4paper]{article}
+
+% ---------------------------------------------------------------------------
+% Preambule
+% ---------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../docs/captures/}}
+% Recadrages (trim) exprimes en pixels de la capture. Les captures portent 120 dpi
+% (1 px = 0,6 bp) ; celles a 96 dpi passent \pdfpxdimen a 0,75 bp localement.
+\pdfpxdimen=0.6bp
+\newcommand{\dpiQuatreVingtSeize}{\pdfpxdimen=0.75bp\relax}
+\setlist{nosep,leftmargin=*}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Code Terraform (HCL)
+\definecolor{codebg}{RGB}{246,246,246}
+\definecolor{codecomment}{RGB}{110,110,110}
+\definecolor{codekw}{RGB}{0,70,140}
+\definecolor{codestr}{RGB}{140,40,40}
+\lstdefinelanguage{HCL}{
+  morekeywords={resource,data,variable,output,locals,module,provider,terraform,
+    lifecycle,dynamic,content,for_each,count,true,false,null,for,in},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+\lstset{
+  language=HCL,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestr},
+  backgroundcolor=\color{codebg},
+  frame=none,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=4pt,
+  aboveskip=6pt,
+  belowskip=6pt,
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+% babel-french met les etiquettes en petites capitales, indisponibles en gras avec lmodern.
+\frenchsetup{SmallCapsFigTabCaptions=false}
+\addto\captionsfrench{\def\tablename{Tableau}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% Page de garde
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{2.5cm}
+  {\Large EPI Digital School\par}
+  \vspace{0.3cm}
+  {\large Parcours Cloud et Réseaux\par}
+  \vspace{2.5cm}
+  \rule{\linewidth}{0.6pt}\par
+  \vspace{0.6cm}
+  {\LARGE\bfseries Projet Terraform 5 -- Infrastructure Cloud avec CI/CD\par}
+  \vspace{0.5cm}
+  {\large Conception et déploiement automatisé d'une plateforme Cloud complète\par}
+  \vspace{0.6cm}
+  \rule{\linewidth}{0.6pt}\par
+  \vspace{2.5cm}
+  \begin{tabular}{rl}
+    \textbf{Étudiant :} & Rami Herch \\[4pt]
+    \textbf{Encadrant :} & M.\ Ridha Azizi \\[4pt]
+    \textbf{Dépôt :} & \href{https://github.com/herchr445/terraform-cloud-project}{\texttt{github.com/herchr445/terraform-cloud-project}} \\
+  \end{tabular}
+  \vfill
+  {\large Décembre 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Introduction et contexte}
+% ---------------------------------------------------------------------------
+
+\subsection*{Le besoin}
+
+Le projet consiste à concevoir et à déployer, entièrement en code, une plateforme web
+trois tiers hautement disponible sur AWS. Un Application Load Balancer public répartit le
+trafic HTTP entre des instances nginx gérées par un Auto Scaling Group sur deux zones de
+disponibilité. Ces instances sont placées dans des sous-réseaux privés. Une base MySQL
+(RDS) est isolée dans un troisième niveau de sous-réseaux, sans aucune route sortante, et
+un bucket S3 chiffré est prévu pour les ressources de l'application.
+
+L'infrastructure doit exister en trois environnements (dev, test, prod) construits à
+partir du même code. Elle doit être vérifiée et déployée par un pipeline CI/CD qui exige
+une validation manuelle avant tout déploiement sur test et prod. Le code cible
+Terraform~1.14.6 et le provider \code{hashicorp/aws}~5.100.0, figé par les fichiers
+\code{.terraform.lock.hcl}. L'état est stocké dans S3, et le pipeline tourne sur GitHub
+Actions. Le dépôt compte 54~commits, préfixés selon leur nature (\code{feat}, \code{fix},
+\code{docs}, \code{chore}, \code{test}). Sa documentation est dans le \code{README.md} et
+dans \code{docs/}, et les captures citées ici dans \code{docs/captures/}.
+
+\subsection*{Objectifs}
+
+Le dépôt répond aux objectifs suivants, chacun traité dans une section du rapport :
+
+\begin{itemize}
+  \item découper l'infrastructure en \textbf{modules Terraform réutilisables} (six
+        modules, chacun documenté et testé), et appliquer des conventions de nommage et
+        de tags (section~\ref{sec:modules}) ;
+  \item gérer \textbf{plusieurs environnements} avec un état distant séparé et verrouillé
+        (section~\ref{sec:env}) ;
+  \item appliquer les exigences de \textbf{sécurité} du cahier des charges et en apporter
+        la preuve (section~\ref{sec:securite}) ;
+  \item automatiser la vérification et le déploiement par un \textbf{pipeline CI/CD} avec
+        validation manuelle (section~\ref{sec:cicd}) ;
+  \item \textbf{déployer, tester et détruire} l'infrastructure selon les neuf tests
+        obligatoires (section~\ref{sec:tests}) ;
+  \item \textbf{estimer et maîtriser les coûts} (section~\ref{sec:couts}).
+\end{itemize}
+
+\subsection*{L'environnement AWS Academy Learner Lab}
+
+Le projet est réalisé sur un compte AWS Academy Learner Lab, doté d'un crédit de 50~USD.
+Cet environnement pédagogique impose des contraintes qui ont orienté plusieurs choix de
+conception. Le tableau~\ref{tab:contraintes} les recense ; chacune est reprise dans la
+section où elle intervient.
+
+\begin{table}[!t]
+  \centering
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.6cm}Y@{}}
+    \toprule
+    \textbf{Contrainte du Learner Lab} & \textbf{Conséquence sur le projet} \\
+    \midrule
+    Région \code{us-east-1} uniquement & toutes les ressources y sont déployées \\
+    Création de rôles et de policies IAM interdite (Service Control Policies) &
+      instances rattachées au rôle imposé \code{LabRole} (profil
+      \code{LabInstanceProfile}) ; pas d'identité fédérée OIDC pour le pipeline \\
+    Types autorisés : \code{t2.micro}, \code{t3.micro}, \code{t3.small} ; RDS
+      \code{db.t3.micro} & imposés par les validations des variables \\
+    Volume EBS racine chiffré : \code{Client.InternalError} au lancement &
+      volume racine des instances non chiffré, compensé par le chiffrement des données \\
+    Identifiants temporaires, expirant à chaque fin de session &
+      identifiants à rafraîchir localement et dans les secrets du pipeline \\
+    Action \code{s3:GetBucketObject}\allowbreak\code{LockConfiguration} interdite &
+      module de stockage livré et testé, mais non instancié sur ce compte \\
+    Aucun nom de domaine disponible &
+      pas de certificat ACM, donc pas de listener HTTPS \\
+    Crédit limité à 50~USD &
+      infrastructure détruite après chaque session ; prod jamais déployé \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Contraintes de l'environnement Learner Lab et leur effet sur la conception.}
+  \label{tab:contraintes}
+\end{table}
+
+Ces contraintes ne sont pas contournées : chacune est documentée dans le dépôt, avec la
+mesure de compensation retenue et ce qui changerait sur un compte AWS standard.
+
+% ---------------------------------------------------------------------------
+\section{Architecture cible}
+\label{sec:archi}
+% ---------------------------------------------------------------------------
+
+L'architecture suit le modèle trois tiers (présentation, application, données), réparti
+sur deux zones de disponibilité de \code{us-east-1}. La figure~\ref{fig:archi} représente
+un environnement : dev, test et prod partagent le même assemblage, seules les tailles
+changent (section~\ref{sec:env}).
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  box/.style={draw, rounded corners=2pt, align=center, fill=white, inner sep=3pt,
+              minimum height=8mm},
+  sub/.style={draw, rounded corners=3pt, minimum width=5.4cm, minimum height=1.6cm},
+  lab/.style={font=\scriptsize\bfseries, anchor=north west, inner sep=3pt},
+  flow/.style={->, thick},
+  egress/.style={->, dashed, gray!70!black},
+  opt/.style={dotted, thick, gray!70!black}]
+
+  % Sous-reseaux : 3 niveaux x 2 AZ
+  \node[sub, fill=green!7]  (pa) at (2.9,  0)   {};
+  \node[sub, fill=green!7]  (pb) at (9.1,  0)   {};
+  \node[sub, fill=blue!6]   (aa) at (2.9, -2.3) {};
+  \node[sub, fill=blue!6]   (ab) at (9.1, -2.3) {};
+  \node[sub, fill=orange!9] (da) at (2.9, -4.6) {};
+  \node[sub, fill=orange!9] (db) at (9.1, -4.6) {};
+  \node[lab] at (pa.north west) {Public 10.20.1.0/24};
+  \node[lab] at (pb.north west) {Public 10.20.2.0/24};
+  \node[lab] at (aa.north west) {Privé app 10.20.11.0/24};
+  \node[lab] at (ab.north west) {Privé app 10.20.12.0/24};
+  \node[lab] at (da.north west) {Privé db 10.20.21.0/24};
+  \node[lab] at (db.north west) {Privé db 10.20.22.0/24};
+
+  % Composants
+  \node[box] (alba) at (1.9, -0.25) {ALB\\nœud a};
+  \node[box] (nat)  at (4.4, -0.25) {NAT Gateway\\+ EIP};
+  \node[box] (albb) at (9.1, -0.25) {ALB\\nœud b};
+  \node[box] (ec2a) at (1.9, -2.55) {EC2 t3.micro\\nginx, IMDSv2};
+  \node[box] (ec2b) at (9.1, -2.55) {EC2 t3.micro\\nginx, IMDSv2};
+  \node[box] (rds)  at (1.9, -4.85) {RDS MySQL 8.0\\principale, chiffrée};
+  \node[box, dashed] (rdsb) at (9.1, -4.85) {RDS de secours\\prod uniquement};
+  \node[draw, dashed, rounded corners=3pt, fit=(ec2a)(ec2b), inner sep=4pt] {};
+
+  % En-tetes d'AZ, VPC, IGW, Internet
+  \node[font=\small\bfseries] (aza) at (2.9, 1.25) {AZ a (us-east-1a)};
+  \node[font=\small\bfseries] (azb) at (9.1, 1.25) {AZ b (us-east-1b)};
+  \node[draw, thick, rounded corners=5pt, fit=(aza)(azb)(pa)(db), inner sep=6pt,
+        label={[font=\small\bfseries, anchor=south west]north west:VPC 10.20.0.0/16}]
+        (vpc) {};
+  \node[box, fill=gray!12] (igw) at (6.0, 1.25) {Internet\\Gateway};
+  \node[box, fill=gray!12, rounded corners=8pt] (inet) at (6.0, 2.75) {Utilisateurs (Internet)};
+
+  % Services hors VPC
+  \node[box, fill=yellow!12] (s3) at (14.2, -1.15) {Bucket S3\\AES256, TLS seul\\(non instancié\\sur le lab)};
+  \node[box, fill=yellow!12] (sm) at (14.2, -4.6) {Secrets\\Manager\\mot de passe RDS};
+
+  % Flux
+  \draw[flow] (inet) -- node[right]{HTTP 80} (igw);
+  \draw[flow] (igw) -- (alba);
+  \draw[flow] (igw) -- (albb);
+  \draw[flow] (alba) -- (ec2a);
+  \node[right, fill=white, inner sep=1pt] at (1.95, -1.15) {HTTP 80 (SG alb $\to$ SG app)};
+  \draw[flow] (albb) -- (ec2b);
+  \draw[flow] (alba) -- (ec2b);
+  \draw[flow] (albb) -- (ec2a);
+  \draw[flow] (ec2a) -- (rds);
+  \node[right, fill=white, inner sep=1pt] at (1.95, -3.45) {3306 (SG app $\to$ SG db)};
+  \draw[flow] (ec2b) -- (rds);
+  \draw[egress] (ec2a.east) -| (nat.south);
+  \draw[egress] (nat) -- node[right, pos=0.35]{sortie} (igw);
+  \draw[opt] (rds) -- node[above, fill=white, inner sep=1pt, align=center]{réplication\\synchrone (prod)} (rdsb);
+  \draw[opt] (rds.south) -- ++(0,-0.75) -| (sm.south);
+  \draw[opt] (ec2b.east) -- (s3);
+  \node[font=\scriptsize\itshape, fill=white, inner sep=1pt] at (9.3, -3.45) {Auto Scaling Group : min 2, CPU 60\,\%};
+\end{tikzpicture}
+\caption{L'ALB est le seul point d'entrée public : les instances et la base n'acceptent
+que l'étage précédent, et la base n'a aucune route vers Internet. Les flèches pleines sont
+les flux applicatifs, les tirets la sortie des instances par la NAT, les pointillés les
+liens optionnels ou prévus.}
+\label{fig:archi}
+\end{figure}
+
+\subsection*{Plan d'adressage}
+
+Le plan d'adressage est imposé par le cahier des charges : un VPC \code{10.20.0.0/16} et
+six sous-réseaux \code{/24}, trois niveaux répartis sur deux zones
+(tableau~\ref{tab:adressage}). Chaque niveau a sa propre table de routage, et c'est elle
+qui réalise l'isolation.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}lllY@{}}
+  \toprule
+  \textbf{Niveau} & \textbf{AZ a} & \textbf{AZ b} & \textbf{Route par défaut et contenu} \\
+  \midrule
+  Public    & 10.20.1.0/24  & 10.20.2.0/24  & \code{0.0.0.0/0} vers l'Internet Gateway ; ALB, NAT Gateway \\
+  Privé app & 10.20.11.0/24 & 10.20.12.0/24 & \code{0.0.0.0/0} vers la NAT Gateway ; instances de l'ASG \\
+  Privé db  & 10.20.21.0/24 & 10.20.22.0/24 & \textbf{aucune} (route locale seule) ; RDS \\
+  \bottomrule
+\end{tabularx}
+\caption{Plan d'adressage et routage par niveau.}
+\label{tab:adressage}
+\end{table}
+
+Les figures~\ref{fig:c12} et~\ref{fig:c13} montrent ce plan tel qu'il a été déployé dans
+l'environnement dev.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,trim=0px 20px 0px 75px,clip]{C12_vpc_resource_map.png}
+\caption{Le routage isole la base : la table \code{cloud5-dev-rt-db} n'est associée qu'aux
+sous-réseaux db et n'a aucun lien vers l'Internet Gateway ni vers la NAT. Seules les tables
+\code{rt-public} et \code{rt-app} y sont reliées.}
+\label{fig:c12}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,trim=255px 185px 0px 250px,clip]{C13_subnets.png}
+\caption{Les six sous-réseaux \code{cloud5-dev-subnet-*} existent avec exactement les CIDR
+du plan imposé (les sous-réseaux \code{172.31.*} sont ceux du VPC par défaut du compte). La
+répartition a/b sur us-east-1a et us-east-1b est visible en annexe (figure~\ref{fig:c13b}).}
+\label{fig:c13}
+\end{figure}
+
+\subsection*{Flux et Security Groups}
+
+Chaque flux autorisé correspond à une règle de Security Group (tableau~\ref{tab:flux}).
+Les sources des étages app et db sont désignées par un Security Group, et non par une
+plage d'adresses. Il en résulte une cascade stricte : Internet, puis l'ALB, puis les
+instances, puis la base.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}llllY@{}}
+  \toprule
+  \textbf{Flux} & \textbf{Source} & \textbf{Destination} & \textbf{Port} & \textbf{Règle} \\
+  \midrule
+  Trafic web       & Internet      & ALB       & 80, 443 & SG \code{alb} \\
+  Répartition      & ALB           & instances & 80      & SG \code{app} : source = SG \code{alb} \\
+  Base de données  & instances     & RDS       & 3306    & SG \code{db} : source = SG \code{app}, aucune sortie \\
+  Sortie           & instances     & Internet  & tous    & via la NAT (paquets, agent SSM) \\
+  Administration   & console AWS   & instances & aucun   & SSM Session Manager, pas de SSH \\
+  \bottomrule
+\end{tabularx}
+\caption{Flux autorisés et règles qui les portent.}
+\label{tab:flux}
+\end{table}
+
+\subsection*{Haute disponibilité et limites}
+
+L'ALB a un nœud dans chaque sous-réseau public. L'ASG maintient au moins deux instances,
+réparties sur les deux sous-réseaux app, et remplace automatiquement une instance
+défaillante. La base est mono-AZ en dev et test pour le coût, Multi-AZ en prod. Deux
+limites sont assumées et documentées :
+
+\begin{itemize}
+  \item \textbf{NAT Gateway unique}, dans l'AZ a. La perte de cette zone coupe l'accès
+        sortant des instances de l'AZ b, mais pas le service web, qui n'en dépend pas.
+        Une NAT par zone doublerait ce poste de coût (section~\ref{sec:couts}).
+  \item \textbf{Même plage \code{10.20.0.0/16} dans les trois environnements.} Les VPC
+        et les états sont indépendants, il n'y a donc aucun conflit. En revanche, aucune
+        interconnexion entre environnements (peering, Transit Gateway, VPN) n'est
+        possible sans ré-adressage.
+\end{itemize}
+
+\label{sec:modules}\label{sec:env}\label{sec:securite}\label{sec:cicd}\label{sec:tests}\label{sec:couts}
+
+% ---------------------------------------------------------------------------
+\appendix
+\section{Captures complémentaires}
+% ---------------------------------------------------------------------------
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,trim=255px 225px 0px 345px,clip]{C13b_subnets.png}
+\caption{Les sous-réseaux 10.20.1, 10.20.11 et 10.20.21 sont dans us-east-1a ;
+10.20.2, 10.20.12 et 10.20.22 dans us-east-1b : chaque niveau couvre les deux zones.}
+\label{fig:c13b}
+\end{figure}
+
+\end{document}
