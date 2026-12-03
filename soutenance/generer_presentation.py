@@ -262,17 +262,21 @@ def d03_contraintes(prs):
           "Une plateforme web trois tiers hautement disponible sur deux zones : un load "
           "balancer public, des instances privées, une base isolée.", taille=20)
     puces(s, MARGE_G, haut + Inches(1.05), LARGEUR_UTILE, Inches(2.85), [
-        ("Aucun rôle IAM ne peut être créé : ", "rôle imposé LabRole, pas d'OIDC pour le pipeline."),
-        ("Volume EBS racine non chiffrable : ", "un volume chiffré provoque Client.InternalError."),
-        ("Une SCP bloque une lecture S3 : ", "s3:GetBucketObjectLockConfiguration est interdite."),
-        ("50 USD de crédit : ", "l'infrastructure est détruite après chaque session."),
+        ("Aucun rôle IAM : ", "LabRole imposé, pas d'OIDC."),
+        ("Volume racine ", "non chiffrable."),
+        ("Une SCP ", "bloque une lecture S3."),
+        ("50 USD de crédit : ", "destruction après chaque session."),
     ], intertitre="Ce que le Learner Lab impose")
     notes(s, [
         "Le besoin est classique : un équilibreur de charge public, des instances privées",
         "derrière lui, et une base de données que rien ne peut joindre depuis Internet.",
         "Ce qui l'est moins, c'est l'environnement. Le compte AWS Academy interdit de créer",
-        "le moindre rôle IAM, refuse les volumes racine chiffrés, et une politique de",
-        "l'organisation bloque une lecture dont Terraform a besoin pour gérer un bucket.",
+        "le moindre rôle IAM : le rôle LabRole est imposé, et le pipeline ne peut pas utiliser",
+        "OIDC. Il refuse les volumes EBS racine chiffrés : un volume chiffré provoque",
+        "Client.InternalError. Et une politique de l'organisation, une SCP, interdit",
+        "s3:GetBucketObjectLockConfiguration, une lecture dont Terraform a besoin pour gérer un",
+        "bucket. Enfin, le crédit est de cinquante dollars : l'infrastructure est détruite après",
+        "chaque session.",
         "Aucune de ces contraintes n'a été contournée : chacune est documentée, avec sa",
         "compensation et ce qui changerait sur un compte standard.",
     ])
@@ -327,33 +331,34 @@ def d06_etat(prs):
     s = diapo_contenu(prs, "L'état Terraform", 6)
     hauteur = Inches(3.6)
     puces(s, MARGE_G, centre(hauteur), LARGEUR_UTILE, hauteur, [
-        ("Backend S3 partagé, une clé par environnement : ", "dev/, test/ et prod/terraform.tfstate."),
-        ("Verrouillage natif, sans DynamoDB : ", "use_lockfile crée un objet .tflock (Terraform 1.11 ou plus)."),
-        ("Bucket versionné, chiffré, fermé au public : ", "un état écrasé reste récupérable."),
-        ("Créé hors Terraform, par bootstrap-backend.ps1 : ", "Terraform ne peut pas créer le bucket de son propre état."),
-    ], espace=16)
+        "Un état séparé par environnement",
+        "Verrouillage natif, sans DynamoDB",
+        "Bucket versionné et chiffré",
+        "Créé hors Terraform, par script",
+    ], espace=16, taille=24)
     notes(s, [
-        "L'état est séparé par environnement : un destroy sur dev ne peut pas toucher prod.",
-        "Le verrouillage utilise la fonction native de S3, apparue avec Terraform 1.11, ce qui",
-        "évite une table DynamoDB. Le pipeline ajoute une protection : jamais deux apply",
-        "simultanés sur un même environnement.",
-        "Le bucket lui-même est créé par un script, une fois par compte : il doit exister avant",
-        "le premier init, et un destroy qui le supprimerait effacerait l'état de tous les",
+        "L'état est séparé par environnement : un backend S3 partagé, avec une clé par",
+        "environnement, dev/, test/ et prod/terraform.tfstate. Un destroy sur dev ne peut donc",
+        "pas toucher prod.",
+        "Le verrouillage utilise la fonction native de S3, apparue avec Terraform 1.11 :",
+        "use_lockfile crée un objet .tflock, ce qui évite une table DynamoDB. Le pipeline ajoute",
+        "une protection : jamais deux apply simultanés sur un même environnement.",
+        "Le bucket est versionné, chiffré et fermé au public : un état écrasé reste récupérable.",
+        "Il est créé hors Terraform, par le script bootstrap-backend.ps1, une fois par compte,",
+        "parce que Terraform ne peut pas créer le bucket de son propre état : il doit exister",
+        "avant le premier init, et un destroy qui le supprimerait effacerait l'état de tous les",
         "environnements.",
     ])
 
 
 def d07_cascade(prs):
     s = diapo_contenu(prs, "La cascade de sécurité", 7)
-    puces(s, MARGE_G, Inches(1.55), Inches(5.8), Inches(2.0), [
-        ("Internet \u2192 ALB : ", "ports 80 et 443."),
-        ("ALB \u2192 instances : ", "port 80, source = SG de l'ALB."),
-        ("Instances \u2192 base : ", "port 3306, source = SG app."),
-    ], espace=10)
-    puces(s, MARGE_G + Inches(6.05), Inches(1.55), Inches(5.8), Inches(2.0), [
-        ("Base : ", "aucune règle sortante, aucune route vers Internet."),
-        ("Aucune règle SSH, ", "sur aucun Security Group."),
-    ], espace=10)
+    puces(s, MARGE_G, Inches(1.5), LARGEUR_UTILE, Inches(2.1), [
+        ("Internet \u2192 ALB : ", "ports 80 et 443"),
+        ("ALB \u2192 instances : ", "source = Security Group, pas une IP"),
+        ("Instances \u2192 base : ", "port 3306 uniquement"),
+        ("Aucune règle SSH, ", "aucune sortie sur la base"),
+    ], espace=6)
     largeur = Inches(10.4)
     x = int(MARGE_G + (LARGEUR_UTILE - largeur) / 2)
     encadre = rectangle(s, x, Inches(3.75), largeur, Inches(1.75), FOND_ENCADRE, bordure=ACCENT)
@@ -376,6 +381,9 @@ def d07_cascade(prs):
         "La seule règle entrante du SG app a pour source sg-0c4f84d2ec144dc16 : c'est",
         "l'identifiant du Security Group de l'ALB, que l'on retrouve dans la console des",
         "load balancers. Une adresse IP connue ne suffit donc pas pour atteindre une instance.",
+        "Étage par étage : les instances n'acceptent que le port 80 depuis le SG de l'ALB ; la",
+        "base n'accepte que le port 3306, avec pour source le SG app. La base n'a aucune règle",
+        "sortante et aucune route vers Internet, et aucun Security Group n'a de règle SSH.",
         "Le port 443 est ouvert pour respecter l'architecture demandée, mais aucun listener",
         "HTTPS n'existe, faute de nom de domaine pour un certificat.",
     ])
@@ -386,11 +394,10 @@ def d08_preuves(prs):
     haut = centre(hauteur)
     largeur = Inches(5.6)
     puces(s, MARGE_G, haut, largeur, hauteur, [
-        "Cascade de Security Groups (captures C20a, C20b).",
+        "Cascade de SG, aucun SSH (C20a, C20b).",
         "Base injoignable depuis Internet (C27).",
         "Chiffrement de RDS, de S3 et de l'état.",
         "Aucun secret dans Git (contrôle du dépôt).",
-        "Aucun accès SSH (C20a).",
     ], intertitre="Prouvé", espace=12)
     x = MARGE_G + largeur + Inches(0.6)
     rectangle(s, x - Inches(0.3), haut, Pt(1.5), hauteur, GRIS)
@@ -401,12 +408,9 @@ def d08_preuves(prs):
     para.space_after = Pt(12)
     _run(para, "Ce qui reste à démontrer", 18, gras=True, couleur=ACCENT)
     for point, etat, preuve in [
-        ("Session SSM : ", "jamais ouverte, non vérifiée.",
-         "ouvrir une session depuis la console, capture à l'appui"),
-        ("Politique de scaling CPU : ", "déployée, jamais déclenchée.",
-         "générer une charge contrôlée"),
-        ("Volume racine : ", "non chiffré, refusé par le Learner Lab.",
-         "passer encrypt_root_volume à true sur un compte AWS standard"),
+        ("Session SSM : ", "jamais ouverte.", "une session ouverte, capturée"),
+        ("Scaling CPU : ", "jamais déclenché.", "une charge contrôlée"),
+        ("Volume racine : ", "non chiffré (lab).", "encrypt_root_volume = true hors lab"),
     ]:
         para = cadre.add_paragraph()
         para.space_after = Pt(2)
@@ -418,24 +422,25 @@ def d08_preuves(prs):
         _run(para, "     \u2192 pour le prouver : " + preuve, 16, couleur=GRIS, italique=True)
     notes(s, [
         "Cette diapositive est volontairement inconfortable.",
-        "À gauche, ce que j'ai prouvé par une capture ou une commande sur l'infrastructure réelle.",
+        "À gauche, ce que j'ai prouvé par une capture ou une commande sur l'infrastructure réelle :",
+        "la cascade de Security Groups sur les captures C20a et C20b, l'absence d'accès SSH sur",
+        "C20a, la base injoignable sur C27, le chiffrement, et l'absence de secret dans Git.",
         "À droite, ce que je n'ai pas démontré. Je n'ai jamais ouvert de session SSM : l'accès",
         "administratif est une affirmation de conception, seule l'absence de SSH est prouvée.",
         "La politique de scaling par CPU existe, mais aucune charge ne l'a déclenchée, et le",
         "volume racine n'est pas chiffré parce que le lab le refuse ; les données, elles, le sont.",
+        "Pour le prouver : ouvrir une session SSM depuis la console, capture à l'appui ; générer",
+        "une charge contrôlée ; passer encrypt_root_volume à true sur un compte AWS standard.",
     ])
 
 def d09_pipeline(prs):
     s = diapo_contenu(prs, "Le pipeline", 9)
-    puces(s, MARGE_G, Inches(1.55), Inches(5.8), Inches(2.3), [
-        ("Trois jobs : ", "tests des modules, validate sur dev, test et prod, puis apply."),
-        ("Deux contrôles statiques ", "avant toute action sur AWS."),
-        ("Plan publié en artefact ", "et commenté sur la pull request."),
-    ], espace=10)
-    puces(s, MARGE_G + Inches(6.05), Inches(1.55), Inches(5.8), Inches(2.3), [
-        ("Apply manuel uniquement ; ", "test et prod attendent une approbation."),
-        ("Limite : ", "l'apply recalcule le plan au lieu d'appliquer le plan relu."),
-    ], espace=10)
+    puces(s, MARGE_G, Inches(1.5), LARGEUR_UTILE, Inches(2.3), [
+        ("Trois jobs : ", "tests, validation, déploiement"),
+        ("Deux contrôles statiques ", "avant tout appel AWS"),
+        ("Plan publié ", "et commenté sur la pull request"),
+        ("Déploiement manuel : ", "approbation obligatoire sur test et prod"),
+    ], espace=6)
     # C07 : bandeau de resultat, puis enchainement des jobs
     bandeau = image_rognee(s, "C07_pipeline_vert.png", MARGE_G, Inches(3.85), LARGEUR_UTILE,
                            (440, 340, 45, 431))
@@ -446,9 +451,11 @@ def d09_pipeline(prs):
             "C07 : Success en 44 s, 3 artefacts ; les 6 tests de modules puis les 3 validate "
             "réussissent, apply n'est pas exécuté.")
     notes(s, [
-        "Le pipeline commence par les tests des six modules, sans identifiant.",
-        "Ensuite, pour chaque environnement, il vérifie le format, refuse toute ressource IAM,",
-        "vérifie que les trois environnements sont identiques, puis calcule le plan.",
+        "Trois jobs : les tests des six modules, sans identifiant, puis validate sur dev, test",
+        "et prod, puis apply.",
+        "Pour chaque environnement, il vérifie le format, refuse toute ressource IAM,",
+        "vérifie que les trois environnements sont identiques, puis calcule le plan, publié en",
+        "artefact et commenté sur la pull request.",
         "Le déploiement n'est jamais automatique : il faut un déclenchement manuel, et pour",
         "test et prod, l'approbation d'un relecteur via les environments GitHub.",
         "Une limite assumée : le job apply recalcule son plan au lieu d'appliquer celui qui a",
@@ -460,9 +467,8 @@ def d10_qualite(prs):
     hauteur = Inches(3.75)
     haut = centre(hauteur)
     puces(s, MARGE_G, haut, LARGEUR_UTILE, Inches(1.6), [
-        ("47 tests terraform test avec mock_provider : ", "aucun identifiant AWS, aucune "
-         "ressource créée, exécutés dans le pipeline avant toute action sur le cloud."),
-        ("Deux contrôles statiques en CI : ", "check-no-iam.sh et check-env-parity.sh."),
+        ("47 tests terraform test : ", "mock_provider, aucun identifiant AWS."),
+        ("Deux contrôles statiques en CI : ", "check-no-iam.sh, check-env-parity.sh."),
     ], espace=14)
     encadre = rectangle(s, MARGE_G, haut + Inches(1.75), LARGEUR_UTILE, Inches(2.0),
                         FOND_ENCADRE, bordure=ACCENT)
@@ -522,25 +528,29 @@ def d12_incidents(prs):
     s = diapo_contenu(prs, "Quand ça casse", 12)
     tableau(s, MARGE_G, Inches(1.6), LARGEUR_UTILE, [
         ["Incident", "Symptôme", "Correction"],
-        ["Volume racine chiffré", "instances terminées aussitôt (Client.InternalError)",
-         "encrypt_root_volume = false ; chiffrement maintenu sur RDS, S3 et l'état"],
+        ["Volume racine chiffré", "Instances terminées au démarrage",
+         "Volume racine non chiffré, variable prête"],
         ["Apostrophe dans une description de SG", "CreateSecurityGroup refusé au premier apply",
-         "description corrigée ; test de non-régression descriptions_charset"],
-        ["Une SCP bloque une lecture S3", "tout plan échoue dès que le bucket existe (AccessDenied)",
-         "bucket sorti de l'état sans être supprimé ; protections appliquées par script"],
-    ], [Inches(3.6), Inches(3.75), Inches(4.5)], taille=16, hauteur_ligne=Inches(1.05),
+         "Description corrigée, test de non-régression ajouté"],
+        ["Une SCP bloque une lecture S3", "Tout plan échoue (AccessDenied)",
+         "Bucket hors état, protégé par script"],
+    ], [Inches(3.6), Inches(3.75), Inches(4.5)], taille=18, hauteur_ligne=Inches(1.05),
         hauteur_entete=Inches(0.5))
     texte(s, MARGE_G, Inches(6.05), LARGEUR_UTILE, Inches(0.5),
           "Aucune contrainte contournée : toutes documentées, réversibles par une variable "
           "sur un compte standard.", taille=18, gras=True, couleur=ACCENT)
     notes(s, [
         "Trois problèmes réels, dont un seul connu d'avance : sur le lab, un volume racine",
-        "chiffré empêche toute instance de démarrer, donc son chiffrement est désactivé par défaut.",
+        "chiffré empêche toute instance de démarrer : elles sont terminées aussitôt avec",
+        "Client.InternalError. Son chiffrement est donc désactivé par défaut,",
+        "encrypt_root_volume vaut false, et le chiffrement est maintenu sur RDS, S3 et l'état.",
         "Les deux autres sont apparus au premier déploiement. AWS a refusé une apostrophe dans la",
-        "description d'un Security Group, ce que les tests simulés ne vérifiaient pas ; un test le",
-        "vérifie maintenant.",
+        "description d'un Security Group : CreateSecurityGroup a échoué au premier apply, ce que",
+        "les tests simulés ne vérifiaient pas. La description est corrigée, et le test de",
+        "non-régression descriptions_charset le vérifie maintenant.",
         "Le plus intéressant est le troisième : une politique du lab interdit une lecture que",
-        "Terraform fait sur chaque bucket.",
+        "Terraform fait sur chaque bucket, si bien que tout plan échoue en AccessDenied dès que",
+        "le bucket existe.",
         "J'ai sorti le bucket de l'état sans le supprimer, et un script lui applique les mêmes",
         "protections que le module.",
     ])
@@ -606,7 +616,7 @@ def d13_couts(prs):
 
 def d14_limites(prs):
     s = diapo_contenu(prs, "Limites assumées et perspectives", 14)
-    hauteur = Inches(4.3)
+    hauteur = Inches(3.2)
     haut = centre(hauteur)
     largeur = Inches(5.6)
     puces(s, MARGE_G, haut, largeur, hauteur, [
@@ -614,8 +624,7 @@ def d14_limites(prs):
         "Scaling CPU et session SSM non éprouvés.",
         "HTTP seulement, faute de domaine.",
         "Rôle LabRole trop large, pas d'OIDC.",
-        "Une seule NAT, même plage d'adresses partout.",
-    ], intertitre="Limites", espace=12, taille=18)
+    ], intertitre="Limites", espace=12, taille=20)
     x = MARGE_G + largeur + Inches(0.6)
     rectangle(s, x - Inches(0.3), haut, Pt(1.5), hauteur, GRIS)
     puces(s, x, haut, largeur, hauteur, [
@@ -623,8 +632,7 @@ def d14_limites(prs):
         "Montée en charge contrôlée ; capture SSM.",
         "Certificat ACM, listener 443.",
         "Rôle IAM dédié et OIDC hors du lab.",
-        "Une NAT par zone ; sous-réseaux par cidrsubnet().",
-    ], intertitre="Perspectives", espace=12, taille=18)
+    ], intertitre="Perspectives", espace=12, taille=20)
     notes(s, [
         "Chaque limite à gauche a sa perspective en face.",
         "La plus importante pour moi est la première : aujourd'hui, ce qui est appliqué peut",
@@ -632,6 +640,9 @@ def d14_limites(prs):
         "enregistré, en acceptant qu'il devienne invalide si l'état change entre les deux jobs.",
         "Les autres limites viennent surtout du lab : sur un compte AWS standard, un rôle dédié,",
         "l'identité fédérée et le chiffrement du volume racine s'activent sans réécrire le code.",
+        "Deux limites de plus, que je ne détaille pas à l'écran : une seule NAT, et la même plage",
+        "d'adresses dans tous les environnements. Les perspectives correspondantes sont une NAT",
+        "par zone, et des sous-réseaux calculés par cidrsubnet().",
     ])
 
 
