@@ -480,15 +480,16 @@ def d10_qualite(prs):
     para.alignment = PP_ALIGN.LEFT
     _run(para, "Un piège de conception, corrigé puis verrouillé par un test de non-régression : ",
          18, gras=True)
-    _run(para, "une route conditionnelle écrite en bloc dynamic n'est pas supprimée quand la "
-         "NAT est désactivée. C'est un comportement documenté de Terraform, l'argument route "
-         "étant en mode attributes as blocks.", 18)
+    _run(para, "une route conditionnelle écrite en bloc dynamic n'est pas supprimée quand on "
+         "désactive la NAT.", 18)
     notes(s, [
         "Les quarante-sept tests simulent le provider AWS : ils vérifient la logique de chaque",
         "module sans identifiant et sans rien créer, et ils tournent avant toute action réelle.",
         "L'encadré mérite une précision. Ce piège a été repéré à la relecture du module réseau,",
         "puis corrigé. Le test de non-régression a été écrit après la correction, pour",
         "verrouiller le comportement.",
+        "Si l'on me demande pourquoi : c'est un comportement documenté de Terraform, l'argument",
+        "route étant en mode attributes as blocks.",
         "Si vous me demandez si un test a détecté un bug, la réponse honnête est non : ces tests",
         "protègent contre une régression, ils n'ont rien découvert.",
     ])

@@ -41,7 +41,7 @@ Trois jobs : les tests des six modules, sans identifiant, puis validate sur dev,
 
 ## Diapositive 10 : La qualité du code
 
-Les quarante-sept tests simulent le provider AWS : ils vérifient la logique de chaque module sans identifiant et sans rien créer, et ils tournent avant toute action réelle. L'encadré mérite une précision. Ce piège a été repéré à la relecture du module réseau, puis corrigé. Le test de non-régression a été écrit après la correction, pour verrouiller le comportement. Si vous me demandez si un test a détecté un bug, la réponse honnête est non : ces tests protègent contre une régression, ils n'ont rien découvert.
+Les quarante-sept tests simulent le provider AWS : ils vérifient la logique de chaque module sans identifiant et sans rien créer, et ils tournent avant toute action réelle. L'encadré mérite une précision. Ce piège a été repéré à la relecture du module réseau, puis corrigé. Le test de non-régression a été écrit après la correction, pour verrouiller le comportement. Si l'on me demande pourquoi : c'est un comportement documenté de Terraform, l'argument route étant en mode attributes as blocks. Si vous me demandez si un test a détecté un bug, la réponse honnête est non : ces tests protègent contre une régression, ils n'ont rien découvert.
 
 ## Diapositive 11 : Les neuf tests obligatoires
 
